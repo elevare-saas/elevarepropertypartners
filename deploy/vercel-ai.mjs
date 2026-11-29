@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 
 const ROOT = new URL('..', import.meta.url);
-const SITE = 'https://elevarepropertypartners.vercel.app';
+const SITE = 'https://www.elevarepropertypartners.com';
 const fail = msg => {
   console.error(`\n✗ ${msg}`);
   process.exit(1);
