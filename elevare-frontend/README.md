@@ -70,8 +70,10 @@ src/
         useListingFilters.ts  search, filters and summary counts
         useTeam.ts            load the team; change role / access / delete with a toast
       components/
-        PropertiesPanel.tsx   list, filter, select, publish/hide, delete listings
-        ListingEditor.tsx     add / edit a listing, photo upload
+        PropertiesPanel.tsx   list, filter, select; status live / draft / hidden (one or many); delete listings
+        ListingEditor.tsx     add / edit a listing, photo gallery, status
+        AiDraftsSheet.tsx     Add with AI: photos + notes for several properties → drafts
+        SettingsPanel.tsx     Website settings: areas, market estimates, contact details
         EmployeesPanel.tsx    Super Admin: add people, change roles, disable, reset passwords
         AccountPanel.tsx      change your own password
   routes/
@@ -93,7 +95,9 @@ src/
     useLatest.ts          ref to the latest value (stable callbacks)
   services/               one module per backend resource; each function is a typed API call
     authApi.ts            login({email, password}) gives the account + expiry; me, logout, changePassword
-    listingsApi.ts        list, create, update, setPublished, remove, removeMany / removeAll, uploadPhoto
+    listingsApi.ts        list, create, update, setStatus / setStatusMany (live, draft, hidden), remove, removeMany /
+                          removeAll, uploadPhoto; aiDraftsApi (Add with AI)
+    settingsApi.ts        Website settings: get, saveAreas, saveMarket, saveContact
     usersApi.ts           list, create, update, remove
     apiBase.ts            API address (VITE_API_URL) and upload URLs
   lib/
@@ -102,6 +106,8 @@ src/
     seo.ts                per-page title, description, canonical, hreflang, Open Graph and JSON-LD; property URLs
     analytics.ts          GA4 with Consent Mode v2: lead, view and contact events
     whatsapp.ts           whatsappUrl(text): every contact button opens WhatsApp
+    siteSettings.ts       loadSettings(): areas, market estimates and contact details from the database, before render
+    notesFacts.ts         Add with AI: rent/sale, type, area, price and ref code read from the staff's notes
     roles.ts              role labels and descriptions, can(user, permission)
     format.ts             cx, thb, when, digits
   types/admin.ts          AdminUser, AdminListing, ListingInput, Role, Permission... (the API's shapes)
@@ -112,7 +118,8 @@ src/
     admin/kit.tsx           UI kit shared by the admin pages (brand, buttons, form fields, cards, alerts, badges, side sheet)
     admin/Toaster.tsx       where toasts appear
   concierge/              data and logic of the concierge
-    data.ts               CONFIG (WhatsApp number, email, lead endpoint), market figures, areas, personas, LISTINGS
+    data.ts               CONFIG, market figures and areas (filled from the database), types, amenities, personas,
+                          LISTINGS
     engine.ts             matching score, market comparison, free-text parser, concierge copy, message builder
     content.ts            the homepage FAQ
     photos.ts             listing photo sizes (credits for the bundled /photos files are in photos.json)

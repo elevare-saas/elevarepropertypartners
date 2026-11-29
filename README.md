@@ -22,7 +22,8 @@ npm run install:all
 # 2. settings
 cp backend/.env.production.example backend/.env      # fill in SESSION_SECRET, domain, DATABASE_URL, leads
 cp elevare-frontend/.env.example elevare-frontend/.env
-#   VITE_WHATSAPP_NUMBER=447745334883 (required), VITE_GA_MEASUREMENT_ID=G-… (optional)
+#   VITE_SITE_URL=https://…, VITE_GA_MEASUREMENT_ID=G-… (optional). The WhatsApp number, email, areas and
+#   market estimates are in the database: dashboard → Website settings (filled with defaults by db:migrate).
 
 # 3. build the website and the API
 npm run build

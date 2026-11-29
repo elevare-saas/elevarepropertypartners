@@ -55,6 +55,7 @@ src/
     leads.ts           /api/leads (public), /api/admin/leads
     users.ts           /api/admin/users (Employees management page)
     roles.ts           /api/admin/roles (read: Employees page; change: Super Admin)
+    settings.ts        /api/settings (public), /api/admin/settings (Website settings page)
   services/
     authService.ts     sign-in check: find the admin by email, compare the bcrypt hash, active + known role
   scripts/
@@ -101,7 +102,7 @@ The CEO (any **Super Admin**) decides who can open which dashboard page, in the 
 **Employees management → Roles & access**:
 
 - **Roles** are created, renamed and deleted there; each role ticks the pages it can open (`PAGES` in
-  `src/lib/roles.ts`: Properties management, Employees management). Having a page means seeing it and working in it.
+  `src/lib/roles.ts`: Properties management, Employees management, Website settings). Having a page means seeing it and working in it.
 - **An employee can have several roles** and gets every page any of them allows. With no role they only see Account
   management, which is always available.
 - **Super Admin** is a built-in role: every page (including future ones), can't be edited or deleted. Only Super Admins
