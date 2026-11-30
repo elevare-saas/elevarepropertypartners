@@ -339,9 +339,10 @@ export default function ListingEditor({
               <Input
                 type="number"
                 min={10}
+                step={0.01}
                 value={d.sqm}
                 onChange={e => set('sqm', e.target.value)}
-                placeholder="e.g. 280"
+                placeholder="e.g. 280.75"
               />
             </Field>
             <Field
@@ -357,9 +358,10 @@ export default function ListingEditor({
               <Input
                 type="number"
                 min={10}
+                step={0.01}
                 value={d.living}
                 onChange={e => set('living', e.target.value)}
-                placeholder="e.g. 220"
+                placeholder="e.g. 220.5"
                 aria-invalid={livingTooBig || undefined}
               />
             </Field>
@@ -367,6 +369,7 @@ export default function ListingEditor({
               <Input
                 type="number"
                 min={10}
+                step={0.01}
                 value={d.land}
                 onChange={e => set('land', e.target.value)}
                 placeholder="e.g. 600"

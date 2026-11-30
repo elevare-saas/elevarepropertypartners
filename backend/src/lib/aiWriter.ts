@@ -95,7 +95,7 @@ const AMENITY_LABEL: Record<string, string> = {
   furnished: 'Fully furnished'
 };
 
-const nullable = (type: 'integer' | 'string', description: string) => ({
+const nullable = (type: 'integer' | 'number' | 'string', description: string) => ({
   anyOf: [{type}, {type: 'null'}],
   description
 });
@@ -159,14 +159,17 @@ const schemaFor = (areas: Area[]) => ({
     beds: {type: 'integer', description: 'Bedrooms: from the notes, else your best estimate from the photos'},
     baths: nullable('integer', 'Bathrooms if stated or clearly countable, else null'),
     sqm: nullable(
-      'integer',
-      'Floor area in m²: the total built-up / gross area (may include terraces and pool decks), ONLY if the notes state it, else null'
+      'number',
+      'Floor area in m², exactly as written including decimals (e.g. 280.75): the total built-up / gross area (may include terraces and pool decks), ONLY if the notes state it, else null'
     ),
     living: nullable(
-      'integer',
-      'Living area in m²: the indoor living space only, ONLY if the notes state it separately (e.g. "living area", "internal", "indoor"), else null. If the notes give one size without saying which, put it in sqm and leave this null'
+      'number',
+      'Living area in m², exactly as written including decimals: the indoor living space only, ONLY if the notes state it separately (e.g. "living area", "internal", "indoor"), else null. If the notes give one size without saying which, put it in sqm and leave this null'
     ),
-    land: nullable('integer', 'Land / plot size in m², ONLY if the notes state it, else null'),
+    land: nullable(
+      'number',
+      'Land / plot size in m², exactly as written including decimals, ONLY if the notes state it, else null'
+    ),
     own: nullable('string', 'Ownership for a sale (e.g. "Freehold", "Leasehold 30+30"), ONLY if the notes state it'),
     am: {
       type: 'array',
@@ -214,6 +217,18 @@ const clip = (s: unknown, max: number) =>
     .trim();
 const whole = (v: unknown, min: number, max: number) =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
+/* a size in m² with up to 2 decimals */
+const size = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 10 && v <= 1_000_000 ? Math.round(v * 100) / 100 : null;
+/* every plain number written in the notes: "280", "280.75", "1,250.5", "280,75" */
+function numbersIn(notes: string) {
+  const found = new Set<number>();
+  for (const m of notes.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d{1,2})?/g))
+    found.add(
+      Math.round(Number(/^\d+,\d{1,2}$/.test(m[0]) ? m[0].replace(',', '.') : m[0].replace(/,/g, '')) * 100) / 100
+    );
+  return found;
+}
 
 /* every amount written in the notes, in THB: "70,000" · "70k" · "14.9M" · "14.9 million" · "2.5 mb" */
 export function amountsIn(notes: string) {
@@ -325,16 +340,16 @@ export async function writeListing(
     check.add('beds');
   }
   /* sizes and ownership must come from the notes: drop a number the notes don't contain */
-  const stated = (n: number | null) =>
-    n !== null && facts.notes.replace(/[,.\s]/g, '').includes(String(n)) ? n : null;
-  const sqm = stated(whole(out.sqm, 10, 1_000_000));
-  let living = stated(whole(out.living, 10, 1_000_000));
+  const written = numbersIn(facts.notes);
+  const stated = (n: number | null) => (n !== null && written.has(n) ? n : null);
+  const sqm = stated(size(out.sqm));
+  let living = stated(size(out.living));
   /* the indoor part can't be larger than the whole: leave it for the reviewer */
   if (living !== null && sqm !== null && living > sqm) {
     living = null;
     check.add('living');
   }
-  const land = stated(whole(out.land, 10, 1_000_000));
+  const land = stated(size(out.land));
   const own =
     buy && /freehold|leasehold|chanote|company|quota|foreign|lease/i.test(facts.notes) ? clip(out.own, 80) : '';
   return {

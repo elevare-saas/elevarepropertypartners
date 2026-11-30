@@ -54,6 +54,8 @@ export interface ListingAi {
 
 /* bigint columns (prices) come back as numbers: every price fits easily in a JS number */
 pg.types.setTypeParser(pg.types.builtins.INT8, v => Number(v));
+/* numeric columns (floor / living / land area, up to 2 decimals) come back as numbers too */
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, v => Number(v));
 
 const local = /@(localhost|127\.0\.0\.1)[:/]/.test(env.db.url);
 export const pool = new pg.Pool({
@@ -239,6 +241,18 @@ alter table listings add column if not exists ai jsonb;
 alter table listings add column if not exists description text not null default '';
 -- optional indoor living area, next to the floor (total built-up) area
 alter table listings add column if not exists living_sqm integer;
+-- floor, living and land area with up to 2 decimals (280.75 m²), as developers state them; existing values are kept
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = current_schema() and table_name = 'listings'
+                and column_name in ('sqm', 'land_sqm', 'living_sqm') and data_type = 'integer') then
+    alter table listings
+      alter column sqm type numeric(10, 2),
+      alter column land_sqm type numeric(10, 2),
+      alter column living_sqm type numeric(10, 2);
+  end if;
+end $$;
 -- website settings edited in the dashboard: areas, market estimates, contact details (lib/settings.ts)
 create table if not exists site_settings (
   key text primary key,

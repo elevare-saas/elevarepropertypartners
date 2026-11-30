@@ -92,12 +92,20 @@ const isStatus = (v: unknown): v is Status => STATUSES.includes(v as Status);
 
 const int = (v: unknown) => (typeof v === 'number' ? v : Number(v));
 /* an optional area in m²: blank → null */
+/* up to 2 decimals, as developers state them (e.g. 280.75 m²); "280,75" is read as 280.75 */
 function optionalArea(v: unknown, label: string, errors: string[]) {
   if (v === undefined || v === null || v === '') return null;
-  const n = int(v);
-  if (!Number.isInteger(n) || n < 10 || n > 1_000_000)
-    errors.push(`${label} must be a whole number of m² (10 or more).`);
-  return n;
+  const n =
+    typeof v === 'number'
+      ? v
+      : Number(
+          String(v)
+            .trim()
+            .replace(/^(\d+),(\d{1,2})$/, '$1.$2')
+        );
+  if (!Number.isFinite(n) || n < 10 || n > 1_000_000 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6)
+    errors.push(`${label} must be a number of m² from 10, with up to 2 decimals (e.g. 280.75).`);
+  return Math.round(n * 100) / 100;
 }
 /* areas: the area names allowed right now (areaNames()) */
 export function validate(b: Record<string, unknown>, areas: readonly string[]) {
