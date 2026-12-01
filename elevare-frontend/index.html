@@ -100,7 +100,7 @@
   </head>
   <body>
     <!-- loading screen: shown at once, removed by src/lib/boot.ts when the page and its first photos are ready.
-         If the app never starts, the CSS fades it out after 12 s so the page underneath is still reachable. -->
+         If the app never starts, the CSS fades it out after 20 s so the page underneath is still reachable. -->
     <style>
       #boot {
         position: fixed;
@@ -112,7 +112,7 @@
         gap: 22px;
         background: #050409;
         transition: opacity 0.45s ease;
-        animation: boot-giveup 0.45s ease 12s forwards;
+        animation: boot-giveup 0.45s ease 20s forwards;
       }
       #boot.boot-done {
         opacity: 0;

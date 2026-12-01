@@ -1,4 +1,5 @@
-/* load before the home modules import: they derive figures from LISTINGS on load.
+/* load before the home modules import: they derive figures from LISTINGS on load (up to 12 s: a server waking up
+   after a quiet spell can take a few seconds; the loading screen covers the wait).
    only published listings from the API are shown; if it is unreachable, LISTINGS stays empty
    and listingsStatus is 'unavailable', so the page says so instead of showing homes */
 import {LISTINGS, listingsStatus, setListingsStatus, type Listing} from '@/concierge/data';
@@ -32,7 +33,7 @@ const isListing = (l: unknown): l is Listing => {
 
 export async function loadListings() {
   try {
-    const r = await fetch(apiUrl('/api/listings'), {signal: AbortSignal.timeout(4000)});
+    const r = await fetch(apiUrl('/api/listings'), {signal: AbortSignal.timeout(12000)});
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const {listings} = (await r.json()) as {listings?: unknown};
     if (!Array.isArray(listings)) throw new Error('unexpected response');

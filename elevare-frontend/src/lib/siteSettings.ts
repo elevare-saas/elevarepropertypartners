@@ -55,7 +55,7 @@ function updateBusinessData() {
 let loading: Promise<boolean> | null = null;
 /* resolves true when loaded; on failure the site still opens (with no areas or contact details) and says nothing */
 export function loadSettings() {
-  loading ??= fetch(apiUrl('/api/settings'), {signal: AbortSignal.timeout(6000)})
+  loading ??= fetch(apiUrl('/api/settings'), {signal: AbortSignal.timeout(12000)})
     .then(r => (r.ok ? (r.json() as Promise<SiteSettings>) : Promise.reject(new Error('HTTP ' + r.status))))
     .then(s => {
       applySettings(s);
