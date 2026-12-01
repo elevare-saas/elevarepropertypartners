@@ -1,17 +1,24 @@
 /* pages load on demand, so the public site never downloads admin code.
-   Website settings (areas, market estimates, contact details) come from the database before anything renders. */
+   Website settings (areas, market estimates, contact details) come from the database before anything renders.
+   The loading screen in index.html stays until the page is ready (lib/boot.ts). */
 import ReactDOM from 'react-dom/client';
 import {initAnalytics} from './lib/analytics';
+import {finishBoot} from './lib/boot';
 import {idFromPath} from './lib/seo';
 import {loadSettings} from './lib/siteSettings';
 import {loadListings as loadListingsOnly} from './pages/home/loadListings';
-
-/* listings and settings load side by side */
-const loadListings = () => Promise.all([loadListingsOnly(), loadSettings()]);
 import {adminPathFor} from './routes/paths';
 import './index.css';
 
+/* listings and settings load side by side */
+const loadListings = () => Promise.all([loadListingsOnly(), loadSettings()]);
+
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
+/* show a page, then close the loading screen (public pages: once the photos on the first screen are in) */
+const show = (page: React.ReactNode, waitForPhotos = false) => {
+  root.render(page);
+  finishBoot({waitForPhotos});
+};
 
 const url = location.hash.startsWith('#/') ? new URL(location.hash.slice(1), location.origin) : new URL(location.href);
 const adminPath = adminPathFor(url.pathname);
@@ -22,7 +29,7 @@ if (adminPath) {
   if (adminPath + url.search !== location.pathname + location.search || location.hash)
     history.replaceState(null, '', adminPath + url.search);
   Promise.all([import('./routes/AdminRoutes'), loadSettings()]).then(([{default: AdminRoutes}]) =>
-    root.render(<AdminRoutes />)
+    show(<AdminRoutes />)
   );
 } else {
   initAnalytics();
@@ -31,23 +38,23 @@ if (adminPath) {
   if (location.pathname === '/') {
     loadListings()
       .then(() => import('./pages/home/HomePage'))
-      .then(({default: HomePage}) => root.render(<HomePage />));
+      .then(({default: HomePage}) => show(<HomePage />, true));
   } else if (listingId) {
     loadListings().then(async () => {
       const {fetchAndOpenListing} = await import('./concierge/actions');
       const result = await fetchAndOpenListing(listingId);
       if (result === 'gone') {
         const {default: NotFoundPage} = await import('./pages/not-found/NotFoundPage');
-        return root.render(<NotFoundPage property />);
+        return show(<NotFoundPage property />);
       }
       if (result === 'offline') history.replaceState(null, '', '/');
       const {default: HomePage} = await import('./pages/home/HomePage');
-      root.render(<HomePage />);
+      show(<HomePage />, true);
       if (result === 'offline') alert('We couldn’t load this home just now. Please try again in a moment.');
     });
   } else {
     Promise.all([import('./pages/not-found/NotFoundPage'), loadSettings()]).then(([{default: NotFoundPage}]) =>
-      root.render(<NotFoundPage />)
+      show(<NotFoundPage />)
     );
   }
 }
