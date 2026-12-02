@@ -284,8 +284,8 @@ Tip: set it to “Hidden” or “Draft” instead if it may come back.`)
                       <Badge>Hidden</Badge>
                     )}
                     {p.photos.length > 1 && <span className="text-[12px] text-faint">{p.photos.length} photos</span>}
-                    <Badge tone={p.mode === 'rent' ? 'violet' : 'pink'}>
-                      {p.mode === 'rent' ? 'For rent' : 'For sale'}
+                    <Badge tone={p.mode === 'rent' ? 'violet' : p.mode === 'both' ? 'good' : 'pink'}>
+                      {{rent: 'For rent', buy: 'For sale', both: 'Rent & sale'}[p.mode]}
                     </Badge>
                   </div>
                   <div className="text-[13px] text-muted">
@@ -294,6 +294,7 @@ Tip: set it to “Hidden” or “Draft” instead if it may come back.`)
                     <span className="font-mono text-ink">
                       {thb(p.price)}
                       {p.mode === 'rent' ? '/mo' : ''}
+                      {p.mode === 'both' && p.rent ? ` · ${thb(p.rent)}/mo` : ''}
                     </span>
                   </div>
                   <div className="text-[12px] text-faint truncate">

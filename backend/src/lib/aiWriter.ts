@@ -15,6 +15,7 @@ export const CHECKABLE = [
   'type',
   'area',
   'price',
+  'rent',
   'name',
   'line',
   'description',
@@ -35,17 +36,21 @@ export interface AiImage {
 }
 /* what the staff filled in; a missing one is read from the notes */
 export interface AiFacts {
-  mode?: 'rent' | 'buy';
+  mode?: 'rent' | 'buy' | 'both';
   type?: string;
   area?: string;
   price?: number;
+  /* monthly rent, for a property for rent and sale */
+  rent?: number;
   notes: string;
 }
 export interface AiListing {
-  mode: 'rent' | 'buy';
+  mode: 'rent' | 'buy' | 'both';
   type: string;
   area: string;
   price: number;
+  /* the monthly rent of a property for rent and sale, else null */
+  rent: number | null;
   name: string;
   line: string;
   description: string;
@@ -117,6 +122,7 @@ const schemaFor = (areas: Area[]) => ({
     'type',
     'area',
     'price',
+    'rent',
     'name',
     'line',
     'description',
@@ -132,8 +138,8 @@ const schemaFor = (areas: Area[]) => ({
   ],
   properties: {
     mode: oneOfOrNull(
-      ['rent', 'buy'],
-      'rent or buy (= for sale): as entered by the agent, else from the notes, else null'
+      ['rent', 'buy', 'both'],
+      'rent, buy (= for sale) or both (offered for rent AND for sale): as entered by the agent, else from the notes, else null'
     ),
     type: oneOfOrNull(
       TYPES,
@@ -145,7 +151,11 @@ const schemaFor = (areas: Area[]) => ({
     ),
     price: nullable(
       'integer',
-      'Price in THB (monthly rent for a rental): as entered, else the amount written in the notes (e.g. "70k" = 70000, "14.9M" = 14900000), else null. Never estimate'
+      'Price in THB: the sale price (buy or both), or the monthly rent (rent). As entered, else the amount written in the notes (e.g. "70k" = 70000, "14.9M" = 14900000), else null. Never estimate'
+    ),
+    rent: nullable(
+      'integer',
+      'Only when mode is both: the monthly rent in THB, as entered, else the amount written in the notes, else null. Never estimate. Null for rent or buy'
     ),
     name: {
       type: 'string',
@@ -251,11 +261,14 @@ export async function writeListing(
   const placeOf = (name: string) => placeIn(areas, name);
   const provinces = [...new Set(areas.map(a => a.province))].join(' or ');
   const rentGiven = facts.mode === 'rent';
+  const thb = (n?: number) => (n ? `${n.toLocaleString('en-US')} THB` : NOT_ENTERED);
   const brief = [
-    `Listing: ${facts.mode ? (facts.mode === 'buy' ? 'for sale' : 'for rent (monthly)') : NOT_ENTERED}`,
+    `Listing: ${facts.mode ? {buy: 'for sale', rent: 'for rent (monthly)', both: 'for rent AND for sale'}[facts.mode] : NOT_ENTERED}`,
     `Property type: ${facts.type ? (TYPE_LABEL[facts.type] ?? facts.type) : NOT_ENTERED}`,
     `Area: ${facts.area ? placeOf(facts.area) : `${NOT_ENTERED} (an area in ${provinces})`}`,
-    `Price: ${facts.price ? `${facts.price.toLocaleString('en-US')} THB${rentGiven ? ' per month' : ''}` : NOT_ENTERED}`,
+    facts.mode === 'both'
+      ? `Sale price: ${thb(facts.price)} · Monthly rent: ${thb(facts.rent)}`
+      : `Price: ${facts.price ? `${thb(facts.price)}${rentGiven ? ' per month' : ''}` : NOT_ENTERED}`,
     `Amenity keys: ${Object.entries(AMENITY_LABEL)
       .map(([k, v]) => `${k} = ${v}`)
       .join('; ')}`,
@@ -312,7 +325,11 @@ export async function writeListing(
     if (read !== null) check.add(key);
     return read;
   };
-  const mode = fromAi(facts.mode, out.mode === 'rent' || out.mode === 'buy' ? out.mode : null, 'mode');
+  const mode = fromAi(
+    facts.mode,
+    out.mode === 'rent' || out.mode === 'buy' || out.mode === 'both' ? out.mode : null,
+    'mode'
+  );
   const type = fromAi(facts.type, TYPES.includes(out.type as string) ? (out.type as string) : null, 'type');
   const area = fromAi(facts.area, areas.some(a => a.k === out.area) ? (out.area as string) : null, 'area');
   /* a price must be written in the notes: a number the AI came up with on its own is dropped */
@@ -322,18 +339,28 @@ export async function writeListing(
     readPrice !== null && amountsIn(facts.notes).has(readPrice) ? readPrice : null,
     'price'
   );
+  /* for rent and sale: the monthly rent too, by the same rule */
+  const readRent = whole(out.rent, 1, Number.MAX_SAFE_INTEGER);
+  const rent =
+    mode === 'both'
+      ? fromAi(facts.rent, readRent !== null && amountsIn(facts.notes).has(readRent) ? readRent : null, 'rent')
+      : null;
   const unknown = [
     !mode && 'whether it is for rent or for sale (e.g. "For rent")',
     !type && 'the property type (villa, condo, townhouse or house)',
     !area && 'the area (e.g. "Location: Kata")',
-    !price && 'the price (e.g. "Rent: 70,000 THB/month" or "Price: 14,900,000 THB")'
+    !price &&
+      (mode === 'both'
+        ? 'the sale price (e.g. "Sale price: 14,900,000 THB")'
+        : 'the price (e.g. "Rent: 70,000 THB/month" or "Price: 14,900,000 THB")'),
+    mode === 'both' && !rent && 'the monthly rent (e.g. "Rent: 70,000 THB/month")'
   ].filter(Boolean);
   if (unknown.length)
     throw new AiError(
       `Couldn't find ${unknown.join(', ')} in the notes. Add it to the notes or choose it in the boxes, then try again.`,
       422
     );
-  const buy = mode === 'buy';
+  const buy = mode === 'buy' || mode === 'both';
   let beds = whole(out.beds, 1, 20);
   if (beds === null) {
     beds = 1;
@@ -357,6 +384,7 @@ export async function writeListing(
     type: type!,
     area: area!,
     price: price!,
+    rent,
     name: clip(out.name, 80) || 'Untitled property',
     line: clip(out.line, 240),
     description: clip(out.description, 5000),

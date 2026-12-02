@@ -1,6 +1,6 @@
 /* area tiles under the "Why Elevare" cards: helps visitors who don't know Phuket pick an area.
    Only areas with homes, each with a random photo of one of its listings. */
-import {AREAS, LISTINGS, type Listing} from '@/concierge/data';
+import {AREAS, homeIdOf, LISTINGS, type Listing} from '@/concierge/data';
 import {startInArea} from '@/concierge/actions';
 import {randomPhotos} from '@/concierge/photos';
 import {cx, thb} from '@/lib/format';
@@ -18,7 +18,8 @@ const tiles = AREAS.map(a => {
   return {
     k: a.k,
     d: a.d,
-    count: homes.length,
+    /* a property for rent and sale is one home here, not two */
+    count: new Set(homes.map(homeIdOf)).size,
     price: homes.length ? fromPrice(homes) : '',
     ph: randomPhotos(homes, 1)[0]
   };

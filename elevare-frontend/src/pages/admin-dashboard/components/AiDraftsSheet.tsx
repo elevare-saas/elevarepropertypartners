@@ -5,14 +5,14 @@
    draft: hidden from the website until someone reviews and approves it. */
 import {useEffect, useRef, useState} from 'react';
 import {Alert, Badge, Btn, Card, Field, Input, Select, Sheet, Textarea} from '@/components/admin/kit';
-import {AREAS, TYPES, type Mode, type PropType} from '@/concierge/data';
+import {AREAS, TYPES, type PropType} from '@/concierge/data';
 import {useLatest} from '@/hooks/useLatest';
 import {useQuery} from '@/hooks/useQuery';
 import {cx, digits, thb} from '@/lib/format';
 import {errorMessage} from '@/lib/http';
 import {factsFromNotes, refCodeInNotes} from '@/lib/notesFacts';
 import {aiDraftsApi, listingsApi} from '@/services/listingsApi';
-import type {AdminListing} from '@/types/admin';
+import type {AdminListing, AdminMode} from '@/types/admin';
 import {MAX_PHOTOS} from './ListingEditor';
 
 type Status = 'ready' | 'working' | 'done' | 'error';
@@ -26,10 +26,12 @@ interface Item {
   notes: string;
   /* the boxes: filled from the notes until someone changes one by hand; '' = the AI reads it from the notes */
   ref: string;
-  mode: Mode | '';
+  mode: AdminMode | '';
   type: PropType | '';
   area: string;
   price: string;
+  /* the monthly rent, when it's for rent and sale (price is then the sale price) */
+  rent: string;
   /* boxes someone set by hand (the notes no longer change them) */
   typed: ReadonlySet<Key>;
   /* boxes currently filled from the notes */
@@ -42,7 +44,7 @@ interface Item {
   listing?: AdminListing;
 }
 
-type Key = 'ref' | 'mode' | 'type' | 'area' | 'price';
+type Key = 'ref' | 'mode' | 'type' | 'area' | 'price' | 'rent';
 
 let nextKey = 1;
 const blank = (from?: Item): Item => {
@@ -57,6 +59,7 @@ const blank = (from?: Item): Item => {
     ref: '',
     ...base,
     price: '',
+    rent: '',
     typed: new Set(),
     fromNotes: new Set(),
     base,
@@ -72,7 +75,8 @@ function withNotes(it: Item, notes: string): Item {
     mode: found.mode,
     type: found.type,
     area: found.area,
-    price: found.price ? String(found.price) : undefined
+    price: found.price ? String(found.price) : undefined,
+    rent: found.rent ? String(found.rent) : undefined
   };
   const next: Item = {...it, notes};
   const fromNotes = new Set<Key>();
@@ -108,6 +112,8 @@ function missing(it: Item, all: Item[], codes: ReadonlySet<string>) {
   const problems = [];
   if (!it.files.length) problems.push('Add photos.');
   if (it.price.trim() && !Number(digits(it.price))) problems.push('Price: numbers only, e.g. 70000.');
+  if (it.mode === 'both' && it.rent.trim() && !Number(digits(it.rent)))
+    problems.push('Monthly rent: numbers only, e.g. 70000.');
   if (!it.notes.trim() && !(it.mode && it.type && it.area && Number(digits(it.price))))
     problems.push('Write the notes, or fill in rent/sale, type, area and price.');
   const ref = refOf(it);
@@ -190,6 +196,7 @@ export default function AiDraftsSheet({
           type: it.type || undefined,
           area: it.area || undefined,
           price: Number(digits(it.price)) || undefined,
+          rent: it.mode === 'both' ? Number(digits(it.rent)) || undefined : undefined,
           notes: it.notes.trim(),
           refCode: refOf(it),
           photos: urls
@@ -378,6 +385,7 @@ export default function AiDraftsSheet({
                           <option value="">From notes</option>
                           <option value="rent">For rent</option>
                           <option value="buy">For sale</option>
+                          <option value="both">Rent & sale</option>
                         </Select>
                       </Field>
                       <Field label="Type" hint={source(it, 'type')}>
@@ -408,7 +416,11 @@ export default function AiDraftsSheet({
                       </Field>
                       <Field
                         label={
-                          it.mode === 'buy' ? 'Price (THB)' : it.mode === 'rent' ? 'Rent / month (THB)' : 'Price (THB)'
+                          it.mode === 'both'
+                            ? 'Sale price (THB)'
+                            : it.mode === 'rent'
+                              ? 'Rent / month (THB)'
+                              : 'Price (THB)'
                         }
                         hint={
                           Number(digits(it.price))
@@ -424,6 +436,24 @@ export default function AiDraftsSheet({
                           aria-label="Price"
                         />
                       </Field>
+                      {it.mode === 'both' && (
+                        <Field
+                          label="Rent / month (THB)"
+                          hint={
+                            Number(digits(it.rent))
+                              ? `${thb(Number(digits(it.rent)))}${it.fromNotes.has('rent') ? ' · from your notes' : ''}`
+                              : 'AI reads it from the notes'
+                          }
+                        >
+                          <Input
+                            inputMode="numeric"
+                            value={it.rent}
+                            onChange={e => patch(it.key, byHand(it, 'rent', e.target.value))}
+                            placeholder="From notes"
+                            aria-label="Monthly rent"
+                          />
+                        </Field>
+                      )}
                     </div>
                   </div>
                 </fieldset>

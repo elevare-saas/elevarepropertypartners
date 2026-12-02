@@ -19,7 +19,9 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, '');
 
 /* /properties/kata-sea-view-condo-KSC : readable words, then the id after the last dash */
-export const listingPath = (l: Pick<Listing, 'id' | 'name'>) => `/properties/${slug(l.name)}-${l.id}`;
+/* both copies of a property for rent and sale share one page: the property's real id */
+export const listingPath = (l: Pick<Listing, 'id' | 'name' | 'home'>) =>
+  `/properties/${slug(l.name)}-${l.home ?? l.id}`;
 export const idFromPath = (path: string) => /^\/properties\/[a-z0-9-]*-([A-Za-z0-9]+)$/.exec(path)?.[1];
 
 export interface Seo {

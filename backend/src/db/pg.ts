@@ -16,7 +16,8 @@ export interface AdminRow {
 export interface ListingRow {
   id: string; // the listing id the website uses, e.g. "R1" or "3FA9C2D1"
   seq: number; // display order on the website
-  mode: 'rent' | 'buy';
+  /* both: for sale (price) and for rent (rent = the asking monthly rent) */
+  mode: 'rent' | 'buy' | 'both';
   name: string;
   area: string;
   type: string;
@@ -265,6 +266,14 @@ begin
   if not exists (select 1 from pg_constraint where conname = 'listings_draft_hidden') then
     update listings set published = false where draft;
     alter table listings add constraint listings_draft_hidden check (not (draft and published));
+  end if;
+end $$;
+-- a property can be for rent, for sale, or both ("both": price = sale price, rent = asking monthly rent)
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'listings_mode_rent_buy_both') then
+    alter table listings drop constraint if exists listings_mode_check;
+    alter table listings add constraint listings_mode_rent_buy_both check (mode in ('rent', 'buy', 'both'));
   end if;
 end $$;
 

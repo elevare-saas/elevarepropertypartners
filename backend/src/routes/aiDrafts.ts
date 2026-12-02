@@ -51,15 +51,20 @@ aiDrafts.post('/', requirePage('properties'), async (req, res) => {
   const mode = given(b.mode) ? b.mode : undefined,
     type = given(b.type) ? b.type : undefined,
     area = given(b.area) ? b.area : undefined,
-    price = given(b.price) ? Number(b.price) : undefined;
+    price = given(b.price) ? Number(b.price) : undefined,
+    /* the monthly rent of a property for rent and sale */
+    rent = given(b.rent) ? Number(b.rent) : undefined;
   const notes = String(b.notes ?? '').trim();
   const refCode = String(b.refCode ?? '')
     .trim()
     .toUpperCase();
-  if (mode !== undefined && mode !== 'rent' && mode !== 'buy') errors.push('Choose rent or sale.');
+  if (mode !== undefined && mode !== 'rent' && mode !== 'buy' && mode !== 'both')
+    errors.push('Choose rent, sale, or rent and sale.');
   if (type !== undefined && !TYPES.includes(type)) errors.push('Choose a property type.');
   if (area !== undefined && !names.includes(area)) errors.push('Choose an area.');
   if (price !== undefined && (!Number.isSafeInteger(price) || price <= 0)) errors.push('Price: a whole number of THB.');
+  if (rent !== undefined && (!Number.isSafeInteger(rent) || rent <= 0))
+    errors.push('Monthly rent: a whole number of THB.');
   if (!notes && !(mode && type && area && price))
     errors.push('Write the notes, or fill in rent/sale, type, area and price.');
   if (notes.length > MAX_NOTES) errors.push(`Notes: up to ${MAX_NOTES} characters.`);
@@ -84,7 +89,7 @@ aiDrafts.post('/', requirePage('properties'), async (req, res) => {
 
   let ai;
   try {
-    ai = await writeListing({mode, type, area, price, notes}, images, areas);
+    ai = await writeListing({mode, type, area, price, rent, notes}, images, areas);
   } catch (e) {
     if (e instanceof AiError) return res.status(e.status).json({error: e.message});
     log.warn(`AI draft failed: ${(e as Error).message}`);
@@ -97,6 +102,7 @@ aiDrafts.post('/', requirePage('properties'), async (req, res) => {
       type: ai.type,
       area: ai.area,
       price: ai.price,
+      rent: ai.rent,
       name: ai.name,
       line: ai.line,
       description: ai.description,

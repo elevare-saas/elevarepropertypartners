@@ -37,7 +37,10 @@ export interface AdminUser {
   pages: PageKey[];
 }
 
-export interface AdminListing extends Listing {
+/* in the dashboard a property can also be for rent and sale (both: price = sale price, rent = monthly rent) */
+export type AdminMode = Mode | 'both';
+export interface AdminListing extends Omit<Listing, 'mode'> {
+  mode: AdminMode;
   /* full description ('' when none) */
   description: string;
   /* private reference code, e.g. ELV-001: dashboard only, never on the website */
@@ -62,7 +65,7 @@ export interface ListingAi {
 
 /* payload for creating or saving a listing */
 export interface ListingInput {
-  mode: Mode;
+  mode: AdminMode;
   name: string;
   area: string;
   type: PropType;
@@ -110,10 +113,12 @@ export interface RoleInput {
 /* one property for Properties → Add with AI: the facts staff give; the AI writes the rest */
 export interface AiDraftInput {
   /* left out → the AI reads it from the notes (the price must be written there) */
-  mode?: Mode;
+  mode?: AdminMode;
   type?: PropType;
   area?: string;
   price?: number;
+  /* the monthly rent of a property for rent and sale (price is then the sale price) */
+  rent?: number;
   notes: string;
   /* '' → the next ELV-### code */
   refCode: string;

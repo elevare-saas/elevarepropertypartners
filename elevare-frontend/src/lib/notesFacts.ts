@@ -1,13 +1,18 @@
 /* Properties → Add with AI: the basic facts read straight from the staff's notes as they type, so the boxes fill
    themselves (still visible and editable). Anything not found here is left empty, and the AI reads it from the notes
    instead (backend/src/lib/aiWriter.ts); the price is never guessed. */
-import {AREAS, type Mode, type PropType} from '@/concierge/data';
+import {AREAS, type PropType} from '@/concierge/data';
+import type {AdminMode} from '@/types/admin';
 
 export interface NotesFacts {
-  mode?: Mode;
+  /* both = offered for rent and for sale */
+  mode?: AdminMode;
   type?: PropType;
   area?: string;
+  /* the sale price for "buy" or "both", the monthly rent for "rent" */
   price?: number;
+  /* the monthly rent of a property for rent and sale */
+  rent?: number;
 }
 
 /* a reference code written in the notes: "Ref: ELV-084", "code PKT12", or a bare "ELV-084" */
@@ -27,11 +32,11 @@ const SALE_SURE = /\bfor\s+sale\b|\b(?:sale|selling|asking)\s+price\b|\bprice\s+
 const RENT_HINT = /\brent(?:al)?\b|\blease\s+term\b|\bdeposit\b|\bcontract\b|\bmonthly\b/i;
 const SALE_HINT = /\bsale\b|\bfreehold\b|\bleasehold\b|\bchanote\b|\btransfer\s+fees?\b|\bbuy(?:er)?s?\b/i;
 
-function modeIn(notes: string): Mode | undefined {
+function modeIn(notes: string): AdminMode | undefined {
   const rent = RENT_SURE.test(notes),
     sale = SALE_SURE.test(notes);
   if (rent !== sale) return rent ? 'rent' : 'buy';
-  if (rent && sale) return undefined; /* both: let the AI read it */
+  if (rent && sale) return 'both'; /* offered for rent and for sale */
   const r = RENT_HINT.test(notes),
     s = SALE_HINT.test(notes);
   return r !== s ? (r ? 'rent' : 'buy') : undefined;
@@ -97,6 +102,37 @@ function priceIn(notes: string) {
   return undefined;
 }
 
+/* for a property for rent and sale: the sale price and the monthly rent, each by its own label */
+const firstLabelled = (notes: string, labels: string) => {
+  const re = new RegExp(String.raw`\b(?:${labels})\b[^\d\n]{0,30}?(?:฿|thb|baht)?\s*${AMOUNT}`, 'gi');
+  for (const m of notes.matchAll(re)) {
+    const v = amount(m[1], m[2]);
+    if (v >= 1000) return v;
+  }
+  return undefined;
+};
+const SALE_LABELS = String.raw`(?:sale|selling|asking)(?:\s+price)?|price\s+for\s+sale|for\s+sale`;
+const RENT_LABELS = String.raw`rent(?:al)?(?:\s+price)?|for\s+rent|lease`;
+/* an amount followed by "/month", "per month"…: the monthly rent */
+function monthlyIn(notes: string) {
+  const re = new RegExp(
+    String.raw`${AMOUNT}\s*(?:฿|thb|baht)?\s*(?:\/\s*(?:month|mo)\b|per\s+month|a\s+month|monthly)`,
+    'gi'
+  );
+  for (const m of notes.matchAll(re)) {
+    const v = amount(m[1], m[2]);
+    if (v >= 1000) return v;
+  }
+  return undefined;
+}
+
 export function factsFromNotes(notes: string): NotesFacts {
-  return {mode: modeIn(notes), type: typeIn(notes), area: areaIn(notes), price: priceIn(notes)};
+  const mode = modeIn(notes);
+  const base = {mode, type: typeIn(notes), area: areaIn(notes)};
+  if (mode !== 'both') return {...base, price: priceIn(notes)};
+  return {
+    ...base,
+    price: firstLabelled(notes, SALE_LABELS),
+    rent: monthlyIn(notes) ?? firstLabelled(notes, RENT_LABELS)
+  };
 }

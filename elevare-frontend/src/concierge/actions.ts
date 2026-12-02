@@ -1,6 +1,6 @@
 import {applyPersona, applyVibe, autoNext, go, nextOf, parseAsk, refinements} from './engine';
 import {S, cur, fresh, render, requestScroll, setS, setTrail, update, type Step} from './store';
-import {hasHomes, LISTINGS, type Listing, type Mode} from './data';
+import {hasHomes, homeIdFrom, homeIdOf, LISTINGS, type Listing, type Mode} from './data';
 import {apiUrl} from '@/services/apiBase';
 
 export const goTo = (step: string) => go(step as Step);
@@ -146,23 +146,33 @@ function browse(m: Mode, area?: string, pick?: string) {
    the copy loaded with the page, so the view, comparisons and booking match the database now.
    'gone': unpublished or deleted since the page loaded · 'offline': the API could not be reached */
 type Fresh = 'ok' | 'gone' | 'offline';
+/* id: the website id ("<id>:rent" for the rent copy of a property for rent and sale) or the property's real id;
+   both copies of such a property are refreshed together */
 async function refreshListing(id: string): Promise<Fresh> {
+  const home = homeIdFrom(id);
+  const mine = (x: Listing) => homeIdOf(x) === home;
   try {
-    const r = await fetch(apiUrl(`/api/listings/${encodeURIComponent(id)}`), {cache: 'no-store'});
-    const i = LISTINGS.findIndex(x => x.id === id);
+    const r = await fetch(apiUrl(`/api/listings/${encodeURIComponent(home)}`), {cache: 'no-store'});
     if (r.status === 404) {
-      if (i >= 0) LISTINGS.splice(i, 1);
+      for (let i = LISTINGS.length - 1; i >= 0; i--) if (mine(LISTINGS[i])) LISTINGS.splice(i, 1);
       return 'gone';
     }
     if (!r.ok) return 'offline';
-    const {listing} = (await r.json()) as {listing: Listing};
-    if (i >= 0) LISTINGS[i] = listing;
-    else LISTINGS.push(listing);
+    const {listing, homes} = (await r.json()) as {listing: Listing; homes?: Listing[]};
+    const fresh = homes?.length ? homes : [listing];
+    const at = LISTINGS.findIndex(mine);
+    for (let i = LISTINGS.length - 1; i >= 0; i--) if (mine(LISTINGS[i])) LISTINGS.splice(i, 1);
+    LISTINGS.splice(at >= 0 ? at : LISTINGS.length, 0, ...fresh);
     return 'ok';
   } catch {
     return 'offline';
   }
 }
+/* the copy to show: the one asked for, else the one for what the visitor is looking for (rent or sale) */
+const copyFor = (id: string) =>
+  LISTINGS.find(x => x.id === id) ??
+  LISTINGS.find(x => homeIdOf(x) === homeIdFrom(id) && x.mode === S.mode) ??
+  LISTINGS.find(x => homeIdOf(x) === homeIdFrom(id));
 const explain = (result: Fresh) => {
   if (result === 'gone') alert('This home is no longer available. It may have been rented or sold.');
   if (result === 'offline') explain(result);
@@ -170,14 +180,17 @@ const explain = (result: Fresh) => {
 
 export async function fetchAndOpenListing(id: string): Promise<Fresh> {
   const result = await refreshListing(id);
-  if (result === 'ok') browse(LISTINGS.find(x => x.id === id)!.mode, undefined, id);
+  if (result === 'ok') {
+    const l = copyFor(id)!;
+    browse(l.mode, undefined, l.id);
+  }
   return result;
 }
 
 /* for clicks on the page: a removed property opens its "no longer available" page, a failed request says so */
 export async function openListing(id: string) {
   const result = await fetchAndOpenListing(id);
-  if (result === 'gone') location.assign(`/properties/home-${encodeURIComponent(id)}`);
+  if (result === 'gone') location.assign(`/properties/home-${encodeURIComponent(homeIdFrom(id))}`);
   if (result === 'offline') explain(result);
 }
 export const startQuiz = () => go('mode');

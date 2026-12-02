@@ -2,15 +2,15 @@
    The reference code (e.g. ELV-001) is private: dashboard, inquiry emails and webhook only, never the website. */
 import {useRef, useState, type FormEvent} from 'react';
 import {Alert, Btn, Field, Input, Select, Sheet, Textarea} from '@/components/admin/kit';
-import {AMEN, AREAS, TYPES, type Mode, type PropType} from '@/concierge/data';
+import {AMEN, AREAS, TYPES, type PropType} from '@/concierge/data';
 import PropertyImage from '@/components/site/PropertyImage';
 import {useMutation} from '@/hooks/useMutation';
 import {cx, digits, thb} from '@/lib/format';
 import {listingsApi} from '@/services/listingsApi';
-import {statusOf, type AdminListing, type ListingInput, type ListingStatus} from '@/types/admin';
+import {statusOf, type AdminListing, type AdminMode, type ListingInput, type ListingStatus} from '@/types/admin';
 
 interface Draft {
-  mode: Mode;
+  mode: AdminMode;
   name: string;
   area: string;
   type: PropType;
@@ -93,7 +93,8 @@ export const STATUS_CHOICES: [ListingStatus, string, string][] = [
 
 /* draft (form strings) → API payload */
 const toInput = (d: Draft): ListingInput => {
-  const buy = d.mode === 'buy';
+  /* for sale, or for rent and sale: ownership and the (estimated or asking) monthly rent */
+  const buy = d.mode !== 'rent';
   return {
     mode: d.mode,
     name: d.name.trim(),
@@ -150,7 +151,9 @@ export default function ListingEditor({
   const [d, setD] = useState<Draft>(() => fromListing(listing, suggestedRef));
   const file = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD(x => ({...x, [k]: v}));
-  const buy = d.mode === 'buy';
+  /* for sale, or for rent and sale: the price is the sale price */
+  const buy = d.mode !== 'rent';
+  const both = d.mode === 'both';
 
   const saving = useMutation((input: ListingInput) =>
     listing ? listingsApi.update(listing.id, input) : listingsApi.create(input)
@@ -243,8 +246,8 @@ export default function ListingEditor({
           {check.has('mode') && (
             <span className="text-[12px] text-muted font-semibold -mb-[10px]">{label('mode', 'Rent or sale')}</span>
           )}
-          <div className="grid grid-cols-2 gap-[8px]" role="radiogroup" aria-label="Rent or sale">
-            {(['rent', 'buy'] as Mode[]).map(m => (
+          <div className="grid grid-cols-3 gap-[8px]" role="radiogroup" aria-label="Rent or sale">
+            {(['rent', 'buy', 'both'] as AdminMode[]).map(m => (
               <button
                 key={m}
                 type="button"
@@ -256,7 +259,7 @@ export default function ListingEditor({
                   d.mode === m ? 'grad-border text-ink' : 'border-line bg-surface text-muted hover:border-violet'
                 )}
               >
-                {m === 'rent' ? 'For rent' : 'For sale'}
+                {{rent: 'For rent', buy: 'For sale', both: 'Rent & sale'}[m]}
               </button>
             ))}
           </div>
@@ -394,15 +397,18 @@ export default function ListingEditor({
             </Field>
             {buy && (
               <Field
-                label="Estimated rent (THB / month, optional)"
+                label={label('rent', both ? 'Monthly rent (THB)' : 'Estimated rent (THB / month, optional)')}
                 hint={
                   rentNum && priceNum
-                    ? `Gross yield ≈ ${(((rentNum * 12) / priceNum) * 100).toFixed(1)}%`
-                    : 'If known: the website then shows the rental yield'
+                    ? `${both ? `${thb(rentNum)} per month · ` : ''}Gross yield ≈ ${(((rentNum * 12) / priceNum) * 100).toFixed(1)}%`
+                    : both
+                      ? 'Shown in rent searches at this price, and in sale searches at the sale price'
+                      : 'If known: the website then shows the rental yield'
                 }
               >
                 <Input
                   inputMode="numeric"
+                  required={both}
                   value={d.rent}
                   onChange={e => set('rent', e.target.value)}
                   placeholder="e.g. 70000"

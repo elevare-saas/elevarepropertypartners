@@ -63,6 +63,26 @@ const toListing = (r: Row) => ({
   ...(r.description && {description: r.description}),
   ...(r.photos[0] && {photo: r.photos[0], photos: r.photos})
 });
+/* what the website gets: a "both" property (for rent and for sale) becomes two homes, so it's matched in rent
+   searches (at its monthly rent) and in sale searches (at its sale price), each noting the other option.
+   The rent one has its own website id ("<id>:rent") and `home` = the property's id, used for links and lookups. */
+export const RENT_SUFFIX = ':rent';
+export function publicHomes(r: Row) {
+  const l = toListing(r);
+  if (r.mode !== 'both' || r.rent == null) return [{...l, mode: r.mode === 'both' ? ('buy' as const) : r.mode}];
+  const {own: _own, rent: _rent, ...rest} = l;
+  return [
+    {...l, mode: 'buy' as const, also: {mode: 'rent' as const, price: r.rent}},
+    {
+      ...rest,
+      id: r.id + RENT_SUFFIX,
+      home: r.id,
+      mode: 'rent' as const,
+      price: r.rent,
+      also: {mode: 'buy' as const, price: r.price}
+    }
+  ];
+}
 /* the reference code and AI notes are internal: admin responses only */
 export const toAdmin = (r: Row) => ({
   ...toListing(r),
@@ -122,7 +142,7 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
   const beds = int(b.beds),
     price = int(b.price),
     hue = b.hue == null ? 260 : int(b.hue);
-  if (mode !== 'rent' && mode !== 'buy') e.push('Choose rent or sale.');
+  if (mode !== 'rent' && mode !== 'buy' && mode !== 'both') e.push('Choose rent, sale, or rent and sale.');
   if (!name) e.push('Listing title is required.');
   if (!areas.includes(area as string)) e.push('Choose an area.');
   if (!TYPES.includes(type as string)) e.push('Choose a property type.');
@@ -144,7 +164,7 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
   if (refCode && !/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(refCode))
     e.push('Reference code: letters, numbers, dots or dashes only (up to 30), e.g. ELV-001.');
   if (!Number.isSafeInteger(price) || price <= 0)
-    e.push(mode === 'buy' ? 'Sale price is required.' : 'Monthly rent is required.');
+    e.push(mode === 'rent' ? 'Monthly rent is required.' : 'Sale price is required.');
   const am = Array.isArray(b.am) ? [...new Set(b.am.filter((a): a is string => AMENITIES.includes(a as string)))] : [];
   const ex = Array.isArray(b.ex)
     ? b.ex
@@ -154,13 +174,14 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
     : [];
   let own: string | null = null,
     rent: number | null = null;
-  /* both optional for homes for sale: the website hides what's missing */
-  if (mode === 'buy') {
+  /* for sale: ownership and estimated rent are optional (the website hides what's missing).
+     for rent and sale: price is the sale price and the monthly rent is required (it's the asking rent) */
+  if (mode === 'buy' || mode === 'both') {
     own = String(b.own ?? '').trim() || null;
     if (b.rent !== undefined && b.rent !== null && b.rent !== '') {
       rent = int(b.rent);
-      if (!Number.isSafeInteger(rent) || rent <= 0) e.push('Estimated monthly rent must be a whole number above 0.');
-    }
+      if (!Number.isSafeInteger(rent) || rent <= 0) e.push('Monthly rent must be a whole number above 0.');
+    } else if (mode === 'both') e.push('Monthly rent is required for a property for rent and sale.');
   }
   /* the gallery, cover first; an older client may still send just `photo` */
   const sent = Array.isArray(b.photos) ? b.photos : b.photo ? [b.photo] : [];
@@ -259,14 +280,16 @@ export const publicListings = Router();
 publicListings.get('/', async (_req, res) => {
   /* "rent" before "buy", each in display order */
   const {rows} = await query<Row>(`select ${LISTING_COLS} from listings where published order by mode desc, seq`);
-  res.set('Cache-Control', 'no-cache').json({listings: rows.map(toListing)});
+  res.set('Cache-Control', 'no-cache').json({listings: rows.flatMap(publicHomes)});
 });
+/* one property; `homes` has both versions of a property for rent and sale (also accepts the "<id>:rent" website id) */
 publicListings.get('/:id', async (req, res) => {
   const row = await one<Row>(`select ${LISTING_COLS} from listings where id = $1 and published`, [
-    String(req.params.id)
+    String(req.params.id).replace(RENT_SUFFIX, '')
   ]);
   if (!row) return res.status(404).json({error: 'This property is no longer available.'});
-  res.set('Cache-Control', 'no-cache').json({listing: {...toListing(row), updatedAt: row.updatedAt}});
+  const homes = publicHomes(row).map(h => ({...h, updatedAt: row.updatedAt}));
+  res.set('Cache-Control', 'no-cache').json({listing: homes[0], homes});
 });
 
 /* ---------- admin ---------- */

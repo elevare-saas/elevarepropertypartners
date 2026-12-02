@@ -1,3 +1,4 @@
+import {alsoLabel} from '@/components/site/ListingCard';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {CONFIG, LISTINGS, PERSONAS, TYPES, type Listing} from '@/concierge/data';
 import {
@@ -292,6 +293,7 @@ export function Match() {
             <div className="text-right upto520:text-left">
               <span className={cx('text-[24px]', num)}>{money(p.price)}</span>
               <small className="block text-muted text-[12px]">{rent ? 'per month' : 'asking price'}</small>
+              {p.also && <small className="block text-[12.5px] text-violet mt-[4px]">{alsoLabel(p.also)}</small>}
             </div>
           </div>
           <p className="m-0 text-muted">{p.line}</p>

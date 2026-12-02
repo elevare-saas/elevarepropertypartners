@@ -12,7 +12,7 @@ const INITIAL: ListingFilters = {query: '', mode: 'all', status: 'all', area: 'a
 export function matches(l: AdminListing, f: ListingFilters) {
   const q = f.query.trim().toLowerCase();
   return (
-    (f.mode === 'all' || l.mode === f.mode) &&
+    (f.mode === 'all' || l.mode === f.mode || l.mode === 'both') &&
     (f.area === 'all' || l.area === f.area) &&
     (f.status === 'all' || statusOf(l) === f.status) &&
     (!q || `${l.name} ${l.id} ${l.refCode ?? ''} ${l.area} ${l.line}`.toLowerCase().includes(q))
@@ -33,7 +33,9 @@ export function useListingFilters(listings: AdminListing[] | undefined) {
       label,
       status,
       mode,
-      value: all.filter(l => (status === 'all' || statusOf(l) === status) && (mode === 'all' || l.mode === mode)).length
+      value: all.filter(
+        l => (status === 'all' || statusOf(l) === status) && (mode === 'all' || l.mode === mode || l.mode === 'both')
+      ).length
     });
     return [
       card('Live for rent', 'live', 'rent'),

@@ -15,8 +15,13 @@ export interface Persona {
   show: string[];
 }
 export interface Listing {
+  /* the website's id: a property for rent and sale is two homes, the rent one is "<id>:rent" */
   id: string;
+  /* that property's real id (links, lookups); only on the rent copy of a property for rent and sale */
+  home?: string;
   mode: Mode;
+  /* the other way it's offered: on both copies of a property for rent and sale */
+  also?: {mode: Mode; price: number};
   name: string;
   area: string;
   type: PropType;
@@ -212,6 +217,9 @@ export const BUY_REC = {home: 'Nai Harn', holiday: 'Kamala', invest: 'Bang Tao'}
 
 /* published listings from the API, filled by loadListings.ts before the home modules load; no sample fallback */
 export const LISTINGS: Listing[] = [];
+/* the property's real id, for links and the API (the rent copy of a property for rent and sale has its own) */
+export const homeIdOf = (l: Pick<Listing, 'id' | 'home'>) => l.home ?? l.id;
+export const homeIdFrom = (id: string) => id.replace(/:rent$/, '');
 /* 'unavailable' when /api/listings could not be loaded (as opposed to an empty portfolio) */
 export let listingsStatus: 'ok' | 'unavailable' = 'ok';
 export const setListingsStatus = (s: typeof listingsStatus) => {

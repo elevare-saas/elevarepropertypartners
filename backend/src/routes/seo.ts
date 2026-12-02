@@ -33,7 +33,14 @@ const idFromPath = (path: string) => /^\/properties\/[a-z0-9-]*-([A-Za-z0-9]+)$/
 /* " · 120 m²" when the floor area is known, else nothing */
 const area = (l: ListingRow, before: string, after = '') => (l.sqm != null ? `${before}${l.sqm} m²${after}` : '');
 const thb = (n: number) => '฿' + n.toLocaleString('en-US');
-const priceText = (l: ListingRow) => thb(l.price) + (l.mode === 'rent' ? '/month' : '');
+const priceText = (l: ListingRow) =>
+  l.mode === 'rent'
+    ? `${thb(l.price)}/month`
+    : l.mode === 'both' && l.rent != null
+      ? `${thb(l.price)} or ${thb(l.rent)}/month`
+      : thb(l.price);
+const modeText = (l: ListingRow) =>
+  l.mode === 'rent' ? 'for rent' : l.mode === 'both' ? 'for rent or sale' : 'for sale';
 const published = async () =>
   (await query<ListingRow>(`select ${LISTING_COLS} from listings where published order by mode desc, seq`)).rows;
 
@@ -89,15 +96,19 @@ function listingJsonLd(l: ListingRow, areas: Area[]) {
     description: l.description || l.line,
     image: l.photos.length ? l.photos.map(photoUrl) : abs('/og/elevare-og.jpg'),
     datePosted: l.createdAt.toISOString(),
-    offers: {
+    /* a property for rent and sale has two offers */
+    offers: [
+      ...(l.mode !== 'rent' ? [{price: l.price, fn: 'Sell'}] : []),
+      ...(l.mode === 'rent' ? [{price: l.price, fn: 'LeaseOut'}] : []),
+      ...(l.mode === 'both' && l.rent != null ? [{price: l.rent, fn: 'LeaseOut'}] : [])
+    ].map(o => ({
       '@type': 'Offer',
-      price: l.price,
+      price: o.price,
       priceCurrency: 'THB',
-      businessFunction:
-        l.mode === 'rent' ? 'http://purl.org/goodrelations/v1#LeaseOut' : 'http://purl.org/goodrelations/v1#Sell',
+      businessFunction: `http://purl.org/goodrelations/v1#${o.fn}`,
       availability: 'https://schema.org/InStock',
       seller: {'@id': abs('/#organization')}
-    },
+    })),
     about: {
       '@type': l.type === 'condo' ? 'Apartment' : 'House',
       name: l.name,
@@ -142,7 +153,7 @@ async function pageFor(path: string): Promise<Page | null> {
       noindex: true
     };
   const areas = await getAreas();
-  const what = `${l.beds}-bed ${(TYPE_LABEL[l.type] ?? l.type).toLowerCase()} ${l.mode === 'rent' ? 'for rent' : 'for sale'} in ${placeIn(areas, l.area)}`;
+  const what = `${l.beds}-bed ${(TYPE_LABEL[l.type] ?? l.type).toLowerCase()} ${modeText(l)} in ${placeIn(areas, l.area)}`;
   return {
     status: 200,
     title: `${l.name}: ${what} | ${BRAND}`,

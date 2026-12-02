@@ -4,6 +4,9 @@ import {thb} from '@/lib/format';
 import {listingPath} from '@/lib/seo';
 
 const priceLabel = (l: Pick<Listing, 'price' | 'mode'>) => thb(l.price) + (l.mode === 'rent' ? ' / month' : '');
+/* a property for rent and sale: the other option, under the price */
+export const alsoLabel = (a: NonNullable<Listing['also']>) =>
+  a.mode === 'rent' ? `Also for rent: ${thb(a.price)} / month` : `Also for sale: ${thb(a.price)}`;
 
 const Icon = ({d}: {d: string}) => (
   <svg
@@ -80,6 +83,7 @@ export default function ListingCard({
           <span>{TYPES[l.type]}</span>
         </span>
         <span className="font-mono tabular-nums text-[16px] text-ink">{priceLabel(l)}</span>
+        {l.also && <span className="text-[12.5px] text-muted -mt-[2px]">{alsoLabel(l.also)}</span>}
       </span>
     </a>
   );
