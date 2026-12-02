@@ -246,7 +246,8 @@ Rules:
 - The price, area, rent/sale and property type entered by the agent are correct; don't contradict them. Any of them
   marked "not entered" must be read from the notes (the type may also come from the photos); return null when the notes
   don't say, and never estimate a price. Don't repeat the price in the text (the website shows it).
-- Title: "<beds>-Bed <one standout feature> <type> in <area>", plain and factual, no project or building name.
+- Title: "<beds>-Bed <one standout feature> <type> in <area>" (for a range of unit types "3–5 Bed …"), plain and factual,
+  no project or building name.
 - Tone: warm, clear and specific, in British English, for international renters and buyers. No exclamation marks, no
   clichés like "nestled", "oasis", "boasts" or "stunning", no emojis.
 - The notes may be brief, in note form, or partly in Thai: understand them, and write in English.
