@@ -163,7 +163,6 @@ export default function AiDraftsSheet({
   }
 
   const todo = items.filter(it => it.status === 'ready' || it.status === 'error');
-  const done = items.filter(it => it.status === 'done');
 
   async function createAll() {
     setTried(true);
@@ -208,6 +207,8 @@ export default function AiDraftsSheet({
   return (
     <Sheet
       title="Add properties with AI"
+      /* only ✕ closes it: a stray click outside or Esc must not throw away the properties being entered */
+      stayOpen
       onClose={() => {
         if (!running || confirm('Drafts are still being created. Close anyway? The one in progress may be lost.')) {
           stop.current = true;
@@ -221,9 +222,9 @@ export default function AiDraftsSheet({
               Stop after this one
             </Btn>
           )}
-          <Btn onClick={onClose} disabled={running}>
-            {done.length ? 'Done' : 'Cancel'}
-          </Btn>
+          {!running && !todo.length && (
+            <span className="text-[13px] text-muted mr-auto">All drafts created. Close with ✕ when you’re done.</span>
+          )}
           {(running || todo.length > 0) && (
             <Btn kind="primary" disabled={running || !enabled} onClick={() => void createAll()}>
               {running ? 'Creating drafts…' : `Create ${todo.length > 1 ? `${todo.length} drafts` : 'draft'} with AI`}

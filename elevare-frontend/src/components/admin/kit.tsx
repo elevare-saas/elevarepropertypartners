@@ -108,22 +108,29 @@ export const Badge = ({
 );
 
 /* side sheet: full screen on phones; Escape or the backdrop closes it */
+/* stayOpen: for forms with work that would be lost (a click outside or Esc does nothing; only ✕ closes it) */
+const noop = () => {};
 export function Sheet({
   title,
   onClose,
   children,
-  footer
+  footer,
+  stayOpen
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  stayOpen?: boolean;
 }) {
-  useEscapeKey(onClose);
+  useEscapeKey(stayOpen ? noop : onClose);
   useLockBodyScroll();
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-[rgba(0,0,0,.6)] backdrop-blur-[2px]" onClick={onClose} />
+      <div
+        className="absolute inset-0 bg-[rgba(0,0,0,.6)] backdrop-blur-[2px]"
+        onClick={stayOpen ? undefined : onClose}
+      />
       <section
         role="dialog"
         aria-modal="true"

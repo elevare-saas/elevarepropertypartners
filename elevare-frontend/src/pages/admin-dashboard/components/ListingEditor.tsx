@@ -209,6 +209,8 @@ export default function ListingEditor({
   return (
     <Sheet
       title={readOnly ? d.name : listing ? 'Edit property' : 'Add property'}
+      /* a stray click outside or Esc must not throw away a half-filled form */
+      stayOpen={!readOnly}
       onClose={onClose}
       footer={
         readOnly ? (
