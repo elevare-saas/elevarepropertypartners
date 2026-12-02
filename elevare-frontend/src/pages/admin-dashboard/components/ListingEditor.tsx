@@ -1,6 +1,6 @@
 /* add / edit a property; the parent updates its list.
    The reference code (e.g. ELV-001) is private: dashboard, inquiry emails and webhook only, never the website. */
-import {useRef, useState, type FormEvent} from 'react';
+import {useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {Alert, Btn, Field, Input, Select, Sheet, Textarea} from '@/components/admin/kit';
 import {AMEN, AREAS, TYPES, type PropType} from '@/concierge/data';
 import PropertyImage from '@/components/site/PropertyImage';
@@ -19,6 +19,12 @@ interface Draft {
   sqm: string;
   living: string;
   land: string;
+  /* "up to": the top of a range ("3–5 bedrooms"); empty = a single value */
+  bedsMax: string;
+  bathsMax: string;
+  sqmMax: string;
+  livingMax: string;
+  landMax: string;
   refCode: string;
   price: string;
   own: string;
@@ -44,6 +50,11 @@ const fromListing = (l: AdminListing | null, suggestedRef: string): Draft =>
         sqm: l.sqm ? String(l.sqm) : '',
         living: l.living ? String(l.living) : '',
         land: l.land ? String(l.land) : '',
+        bedsMax: l.bedsMax ? String(l.bedsMax) : '',
+        bathsMax: l.bathsMax ? String(l.bathsMax) : '',
+        sqmMax: l.sqmMax ? String(l.sqmMax) : '',
+        livingMax: l.livingMax ? String(l.livingMax) : '',
+        landMax: l.landMax ? String(l.landMax) : '',
         refCode: l.refCode ?? '',
         price: String(l.price),
         own: l.own || '',
@@ -66,6 +77,11 @@ const fromListing = (l: AdminListing | null, suggestedRef: string): Draft =>
         sqm: '',
         living: '',
         land: '',
+        bedsMax: '',
+        bathsMax: '',
+        sqmMax: '',
+        livingMax: '',
+        landMax: '',
         refCode: suggestedRef,
         price: '',
         own: '',
@@ -105,6 +121,11 @@ const toInput = (d: Draft): ListingInput => {
     sqm: d.sqm.trim() ? Number(d.sqm) : null,
     living: d.living.trim() ? Number(d.living) : null,
     land: d.land.trim() ? Number(d.land) : null,
+    bedsMax: d.bedsMax.trim() ? Number(d.bedsMax.replace(',', '.')) : null,
+    bathsMax: d.bathsMax.trim() ? Number(d.bathsMax.replace(',', '.')) : null,
+    sqmMax: d.sqmMax.trim() ? Number(d.sqmMax.replace(',', '.')) : null,
+    livingMax: d.livingMax.trim() ? Number(d.livingMax.replace(',', '.')) : null,
+    landMax: d.landMax.trim() ? Number(d.landMax.replace(',', '.')) : null,
     refCode: d.refCode.trim().toUpperCase(),
     price: Number(digits(d.price)),
     own: buy ? d.own.trim() || null : undefined,
@@ -126,6 +147,37 @@ const toInput = (d: Draft): ListingInput => {
 export function nextRefCode(listings: Pick<AdminListing, 'refCode'>[]) {
   const top = Math.max(0, ...listings.map(l => Number(/^ELV-(\d+)$/i.exec(l.refCode ?? '')?.[1] ?? 0)));
   return `ELV-${String(top + 1).padStart(3, '0')}`;
+}
+
+/* a figure with an optional "up to" box next to it, for project listings with several unit types (3 to 5 bedrooms) */
+function UpTo({
+  value,
+  onChange,
+  step,
+  min,
+  children
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  step: number;
+  min: number;
+  children: ReactNode;
+}) {
+  return (
+    <span className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-[8px]">
+      {children}
+      <span className="text-[12px] text-muted">to</span>
+      <Input
+        type="number"
+        min={min}
+        step={step}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder="up to"
+        aria-label="up to (for a range)"
+      />
+    </span>
+  );
 }
 
 /* a public title from the facts, never the project or building name: "3-Bed Sea-View Pool Villa in Kata" */
@@ -318,37 +370,44 @@ export default function ListingEditor({
               </Select>
             </Field>
             <Field label={label('beds', 'Bedrooms')}>
-              <Input
-                type="number"
-                min={1}
-                max={20}
-                required
-                value={d.beds}
-                onChange={e => set('beds', e.target.value)}
-              />
+              <UpTo value={d.bedsMax} onChange={v => set('bedsMax', v)} step={1} min={1}>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  required
+                  value={d.beds}
+                  onChange={e => set('beds', e.target.value)}
+                />
+              </UpTo>
             </Field>
             <Field label={label('baths', 'Bathrooms (optional)')}>
-              <Input
-                type="number"
-                min={1}
-                max={20}
-                value={d.baths}
-                onChange={e => set('baths', e.target.value)}
-                placeholder="e.g. 2"
-              />
+              <UpTo value={d.bathsMax} onChange={v => set('bathsMax', v)} step={0.5} min={1}>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={0.5}
+                  value={d.baths}
+                  onChange={e => set('baths', e.target.value)}
+                  placeholder="e.g. 2.5"
+                />
+              </UpTo>
             </Field>
             <Field
               label={label('sqm', 'Floor area (m², optional)')}
               hint="Total built-up area, including terraces if the developer counts them."
             >
-              <Input
-                type="number"
-                min={10}
-                step={0.01}
-                value={d.sqm}
-                onChange={e => set('sqm', e.target.value)}
-                placeholder="e.g. 280.75"
-              />
+              <UpTo value={d.sqmMax} onChange={v => set('sqmMax', v)} step={0.01} min={10}>
+                <Input
+                  type="number"
+                  min={10}
+                  step={0.01}
+                  value={d.sqm}
+                  onChange={e => set('sqm', e.target.value)}
+                  placeholder="e.g. 280.75"
+                />
+              </UpTo>
             </Field>
             <Field
               label={label('living', 'Living area (m², optional)')}
@@ -360,25 +419,29 @@ export default function ListingEditor({
                 )
               }
             >
-              <Input
-                type="number"
-                min={10}
-                step={0.01}
-                value={d.living}
-                onChange={e => set('living', e.target.value)}
-                placeholder="e.g. 220.5"
-                aria-invalid={livingTooBig || undefined}
-              />
+              <UpTo value={d.livingMax} onChange={v => set('livingMax', v)} step={0.01} min={10}>
+                <Input
+                  type="number"
+                  min={10}
+                  step={0.01}
+                  value={d.living}
+                  onChange={e => set('living', e.target.value)}
+                  placeholder="e.g. 220.5"
+                  aria-invalid={livingTooBig || undefined}
+                />
+              </UpTo>
             </Field>
             <Field label={label('land', 'Land area (m², optional)')} hint="Plot size, mainly for villas and houses.">
-              <Input
-                type="number"
-                min={10}
-                step={0.01}
-                value={d.land}
-                onChange={e => set('land', e.target.value)}
-                placeholder="e.g. 600"
-              />
+              <UpTo value={d.landMax} onChange={v => set('landMax', v)} step={0.01} min={10}>
+                <Input
+                  type="number"
+                  min={10}
+                  step={0.01}
+                  value={d.land}
+                  onChange={e => set('land', e.target.value)}
+                  placeholder="e.g. 600"
+                />
+              </UpTo>
             </Field>
           </div>
 

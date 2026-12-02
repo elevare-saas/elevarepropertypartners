@@ -74,6 +74,12 @@ export interface ListingInput {
   sqm: number | null;
   living: number | null;
   land: number | null;
+  /* the top of a range (project listings with several unit types); null = a single value */
+  bedsMax: number | null;
+  bathsMax: number | null;
+  sqmMax: number | null;
+  livingMax: number | null;
+  landMax: number | null;
   refCode: string;
   price: number;
   own?: string | null;

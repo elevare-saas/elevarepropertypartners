@@ -25,7 +25,13 @@ export interface ListingRow {
   sqm: number | null; // floor (total built-up) area; optional
   livingSqm: number | null; // indoor living area (developers often state it separately); optional
   landSqm: number | null; // plot size; optional
-  baths: number | null; // bathrooms; optional
+  baths: number | null; // bathrooms (halves allowed: 2.5); optional
+  /* the last figure of a range ("3–5 bedrooms": beds 3, bedsMax 5); null = a single value */
+  bedsMax: number | null;
+  bathsMax: number | null;
+  sqmMax: number | null;
+  livingMax: number | null;
+  landMax: number | null;
   refCode: string | null; // private reference code, e.g. "ELV-001": admin only, never sent to the website
   price: number;
   own: string | null;
@@ -83,6 +89,7 @@ export const isUuid = (id: unknown): id is string => typeof id === 'string' && U
 
 /* column lists with camelCase names, for SELECT … and RETURNING … */
 export const LISTING_COLS = `id, seq, mode, name, area, type, beds, baths, sqm, living_sqm as "livingSqm", land_sqm as "landSqm", ref_code as "refCode",
+  beds_max as "bedsMax", baths_max as "bathsMax", sqm_max as "sqmMax", living_max as "livingMax", land_max as "landMax",
   price, own, rent, am, ex, hue, line, description, photo, photos, draft, ai, published, created_at as "createdAt", updated_at as "updatedAt",
   updated_by as "updatedBy"`;
 /* the unique index on reference codes, to tell "code taken" from an id collision */
@@ -252,6 +259,21 @@ begin
       alter column sqm type numeric(10, 2),
       alter column land_sqm type numeric(10, 2),
       alter column living_sqm type numeric(10, 2);
+  end if;
+end $$;
+-- project listings give ranges ("3–5 bedrooms", "land 370–907 m²"): the field holds the first figure, *_max the last
+-- (empty = a single value); bathrooms may be half (2.5)
+alter table listings add column if not exists beds_max integer;
+alter table listings add column if not exists baths_max numeric(4, 1);
+alter table listings add column if not exists sqm_max numeric(10, 2);
+alter table listings add column if not exists living_max numeric(10, 2);
+alter table listings add column if not exists land_max numeric(10, 2);
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = current_schema() and table_name = 'listings'
+                and column_name = 'baths' and data_type = 'integer') then
+    alter table listings alter column baths type numeric(4, 1);
   end if;
 end $$;
 -- website settings edited in the dashboard: areas, market estimates, contact details (lib/settings.ts)

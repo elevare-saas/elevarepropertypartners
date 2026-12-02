@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert, Badge, Btn, Card, Input, Select} from '@/components/admin/kit';
-import {AREAS, TYPES} from '@/concierge/data';
+import {AREAS, span, TYPES} from '@/concierge/data';
 import PropertyImage from '@/components/site/PropertyImage';
 import {useCanAccess} from '@/hooks/useAuth';
 import {useToast} from '@/hooks/useToast';
@@ -289,8 +289,10 @@ Tip: set it to “Hidden” or “Draft” instead if it may come back.`)
                     </Badge>
                   </div>
                   <div className="text-[13px] text-muted">
-                    {p.area} · {TYPES[p.type]} · {p.beds} bed{p.baths ? ` · ${p.baths} bath` : ''}
-                    {p.sqm ? ` · ${p.sqm} m²` : ''} ·{' '}
+                    {p.area} · {TYPES[p.type]} · {span(p.beds, p.bedsMax)} bed
+                    {p.baths ? ` · ${span(p.baths, p.bathsMax)} bath` : ''}
+                    {p.sqm ? ` · ${span(p.sqm, p.sqmMax)} m²` : ''}
+                    {p.land ? ` · land ${span(p.land, p.landMax)} m²` : ''} ·{' '}
                     <span className="font-mono text-ink">
                       {thb(p.price)}
                       {p.mode === 'rent' ? '/mo' : ''}

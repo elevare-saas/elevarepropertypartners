@@ -5,6 +5,8 @@ import {
   BUY_REC,
   BUYERS,
   CONFIG,
+  maxBeds,
+  span,
   homeIdFrom,
   homeIdOf,
   LISTINGS,
@@ -124,7 +126,8 @@ export function score(p: Listing) {
   max += 15;
   if (S.type === 'any' || p.type === S.type) s += 15;
   max += 20;
-  if (p.beds === S.beds) s += 20;
+  /* a project with 3–5 bedroom units suits someone who wants 4 */
+  if (p.beds <= S.beds && S.beds <= maxBeds(p)) s += 20;
   else if (p.beds === S.beds + 1) s += 12;
   else if (p.beds > S.beds) s += 4;
   else s -= 25;
@@ -175,7 +178,7 @@ function fitsWith(p: Listing, o: Override = {}) {
   const b = 'b' in o ? o.b : S.done.has('budget') ? budget() : Infinity;
   if (area && area !== 'any' && p.area !== area) return false;
   if (type !== 'any' && p.type !== type) return false;
-  if (p.beds < beds!) return false;
+  if (maxBeds(p) < beds!) return false;
   return p.price <= b! * 1.1;
 }
 export const pool = (o: Override = {}) => LISTINGS.filter(p => fitsWith(p, o));
@@ -392,7 +395,11 @@ export function refinements() {
   const add = (id: string, label: string, why: string, fn: () => void) => out.push({id, label, why, fn});
   if (top && top.price > b) {
     const cheaper = LISTINGS.filter(
-      p => p.mode === S.mode && p.price <= b && (S.type === 'any' || p.type === S.type) && p.beds >= Math.min(S.beds, 2)
+      p =>
+        p.mode === S.mode &&
+        p.price <= b &&
+        (S.type === 'any' || p.type === S.type) &&
+        maxBeds(p) >= Math.min(S.beds, 2)
     ).sort((x, y) => x.price - y.price)[0];
     if (cheaper && cheaper.area !== S.area)
       add('area', `Look in ${cheaper.area} too`, `similar homes there fit your budget`, () => {
@@ -760,8 +767,8 @@ export function buildMessage() {
         ? `• ${h.name}, ${h.area}: ${thb(h.price)} per month (${S.lease} month${S.lease > 1 ? 's' : ''})`
         : `• ${[
             `${h.name}, ${h.area}: ${big(h.price)} asking`,
-            h.baths && `${h.baths} bath`,
-            h.sqm && `${h.sqm} m²`,
+            h.baths && `${span(h.baths, h.bathsMax)} bath`,
+            h.sqm && `${span(h.sqm, h.sqmMax)} m²`,
             h.own?.toLowerCase(),
             c.yield !== undefined && `est. yield ${(c.yield * 100).toFixed(1)}%`
           ]

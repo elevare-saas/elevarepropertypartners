@@ -31,7 +31,12 @@ const slug = (s: string) =>
 const listingPath = (l: Pick<ListingRow, 'id' | 'name'>) => `/properties/${slug(l.name)}-${l.id}`;
 const idFromPath = (path: string) => /^\/properties\/[a-z0-9-]*-([A-Za-z0-9]+)$/.exec(path)?.[1];
 /* " · 120 m²" when the floor area is known, else nothing */
-const area = (l: ListingRow, before: string, after = '') => (l.sqm != null ? `${before}${l.sqm} m²${after}` : '');
+/* "3" or "3–5" (a range: project listings with several unit types) */
+const span = (min: number | null, max: number | null) =>
+  min == null ? '' : max != null && max > min ? `${min}–${max}` : `${min}`;
+const area = (l: ListingRow, before: string, after = '') =>
+  l.sqm != null ? `${before}${span(l.sqm, l.sqmMax)} m²${after}` : '';
+const bedsText = (l: ListingRow) => span(l.beds, l.bedsMax);
 const thb = (n: number) => '฿' + n.toLocaleString('en-US');
 const priceText = (l: ListingRow) =>
   l.mode === 'rent'
@@ -135,7 +140,7 @@ const breadcrumbs = (items: [string, string][]) => ({
 });
 
 const cardHtml = (l: ListingRow) =>
-  `<li><a href="${esc(listingPath(l))}">${esc(l.name)}</a> · ${esc(l.area)} · ${l.beds} bed${l.baths != null ? ` · ${l.baths} bath` : ''} ${esc(TYPE_LABEL[l.type] ?? l.type)}${area(l, ' · ')} · ${esc(priceText(l))}</li>`;
+  `<li><a href="${esc(listingPath(l))}">${esc(l.name)}</a> · ${esc(l.area)} · ${bedsText(l)} bed${l.baths != null ? ` · ${span(l.baths, l.bathsMax)} bath` : ''} ${esc(TYPE_LABEL[l.type] ?? l.type)}${area(l, ' · ')} · ${esc(priceText(l))}</li>`;
 
 async function pageFor(path: string): Promise<Page | null> {
   if (path === '/') return null; /* index.html already carries the home page's tags */
@@ -153,7 +158,7 @@ async function pageFor(path: string): Promise<Page | null> {
       noindex: true
     };
   const areas = await getAreas();
-  const what = `${l.beds}-bed ${(TYPE_LABEL[l.type] ?? l.type).toLowerCase()} ${modeText(l)} in ${placeIn(areas, l.area)}`;
+  const what = `${bedsText(l)}-bed ${(TYPE_LABEL[l.type] ?? l.type).toLowerCase()} ${modeText(l)} in ${placeIn(areas, l.area)}`;
   return {
     status: 200,
     title: `${l.name}: ${what} | ${BRAND}`,
@@ -167,7 +172,7 @@ async function pageFor(path: string): Promise<Page | null> {
         [l.name, listingPath(l)]
       ])
     ],
-    body: `<h1>${esc(l.name)}</h1><p>${esc(what)}${area(l, ' · ')}${l.livingSqm != null ? ` · ${l.livingSqm} m² living` : ''} · ${esc(priceText(l))}</p><p>${esc(l.line)}</p>${paragraphs(l.description)}<ul>${l.ex.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
+    body: `<h1>${esc(l.name)}</h1><p>${esc(what)}${area(l, ' · ')}${l.livingSqm != null ? ` · ${span(l.livingSqm, l.livingMax)} m² living` : ''}${l.landSqm != null ? ` · ${span(l.landSqm, l.landMax)} m² land` : ''} · ${esc(priceText(l))}</p><p>${esc(l.line)}</p>${paragraphs(l.description)}<ul>${l.ex.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
   };
 }
 

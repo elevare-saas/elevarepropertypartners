@@ -24,6 +24,8 @@ const isListing = (l: unknown): l is Listing => {
     (x.living === undefined || pos(x.living)) &&
     (x.land === undefined || pos(x.land)) &&
     (x.baths === undefined || pos(x.baths)) &&
+    /* the top of a range (project listings): optional */
+    [x.bedsMax, x.bathsMax, x.sqmMax, x.livingMax, x.landMax].every(v => v === undefined || pos(v)) &&
     (x.own === undefined || typeof x.own === 'string') &&
     (x.rent === undefined || pos(x.rent)) &&
     Array.isArray(x.am) &&

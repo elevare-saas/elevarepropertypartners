@@ -53,6 +53,12 @@ const toListing = (r: Row) => ({
   ...(r.livingSqm != null && {living: r.livingSqm}),
   ...(r.landSqm != null && {land: r.landSqm}),
   ...(r.baths != null && {baths: r.baths}),
+  /* the top of a range ("3–5 bedrooms"): only when it's above the first figure */
+  ...(r.bedsMax != null && r.bedsMax > r.beds && {bedsMax: r.bedsMax}),
+  ...(r.bathsMax != null && r.baths != null && r.bathsMax > r.baths && {bathsMax: r.bathsMax}),
+  ...(r.sqmMax != null && r.sqm != null && r.sqmMax > r.sqm && {sqmMax: r.sqmMax}),
+  ...(r.livingMax != null && r.livingSqm != null && r.livingMax > r.livingSqm && {livingMax: r.livingMax}),
+  ...(r.landMax != null && r.landSqm != null && r.landMax > r.landSqm && {landMax: r.landMax}),
   price: r.price,
   ...(r.own != null && {own: r.own}),
   ...(r.rent != null && {rent: r.rent}),
@@ -127,6 +133,31 @@ function optionalArea(v: unknown, label: string, errors: string[]) {
     errors.push(`${label} must be a number of m² from 10, with up to 2 decimals (e.g. 280.75).`);
   return Math.round(n * 100) / 100;
 }
+/* the top of a range ("up to"): blank → null; it needs the first figure and can't be below it */
+function rangeTop(
+  v: unknown,
+  from: number | null,
+  label: string,
+  errors: string[],
+  read: (v: unknown) => number | null
+) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = read(v);
+  if (n === null) return null;
+  if (from === null) errors.push(`${label}: fill in the first figure too.`);
+  else if (n < from) errors.push(`${label}: “up to” can’t be below ${from}.`);
+  return from !== null && n > from ? n : null;
+}
+/* bathrooms: 1 to 20, halves allowed (2.5) */
+function bathsValue(v: unknown, label: string, errors: string[]) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(String(v).trim().replace(',', '.'));
+  if (!Number.isFinite(n) || n < 1 || n > 20 || !Number.isInteger(n * 2)) {
+    errors.push(`${label} must be from 1 to 20, whole or half (e.g. 2.5).`);
+    return null;
+  }
+  return n;
+}
 /* areas: the area names allowed right now (areaNames()) */
 export function validate(b: Record<string, unknown>, areas: readonly string[]) {
   const e: string[] = [];
@@ -147,15 +178,23 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
   if (!areas.includes(area as string)) e.push('Choose an area.');
   if (!TYPES.includes(type as string)) e.push('Choose a property type.');
   if (!Number.isInteger(beds) || beds < 1 || beds > 20) e.push('Bedrooms must be a whole number from 1 to 20.');
-  /* optional: blank → null */
-  let baths: number | null = null;
-  if (b.baths !== undefined && b.baths !== null && b.baths !== '') {
-    baths = int(b.baths);
-    if (!Number.isInteger(baths) || baths < 1 || baths > 20) e.push('Bathrooms must be a whole number from 1 to 20.');
-  }
+  /* optional: blank → null. Each figure can be a range: the field holds the first figure, *Max the last */
+  const baths = bathsValue(b.baths, 'Bathrooms', e);
   const sqm = optionalArea(b.sqm, 'Floor area', e),
     livingSqm = optionalArea(b.living, 'Living area', e),
     landSqm = optionalArea(b.land, 'Land area', e);
+  const bedsMax = rangeTop(b.bedsMax, Number.isInteger(beds) ? beds : null, 'Bedrooms', e, v => {
+    const n = int(v);
+    if (!Number.isInteger(n) || n < 1 || n > 20) {
+      e.push('Bedrooms “up to” must be a whole number from 1 to 20.');
+      return null;
+    }
+    return n;
+  });
+  const bathsMax = rangeTop(b.bathsMax, baths, 'Bathrooms', e, v => bathsValue(v, 'Bathrooms “up to”', e));
+  const sqmMax = rangeTop(b.sqmMax, sqm, 'Floor area', e, v => optionalArea(v, 'Floor area “up to”', e));
+  const livingMax = rangeTop(b.livingMax, livingSqm, 'Living area', e, v => optionalArea(v, 'Living area “up to”', e));
+  const landMax = rangeTop(b.landMax, landSqm, 'Land area', e, v => optionalArea(v, 'Land area “up to”', e));
   /* living area is the indoor part of the floor area */
   if (sqm && livingSqm && livingSqm > sqm) e.push('Living area can’t be larger than the floor area.');
   const refCode = String(b.refCode ?? '')
@@ -208,6 +247,11 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
       livingSqm,
       landSqm,
       baths,
+      bedsMax,
+      bathsMax,
+      sqmMax,
+      livingMax,
+      landMax,
       refCode: refCode || null,
       price,
       own,
@@ -247,7 +291,12 @@ const values = (v: ReturnType<typeof validate>['value']) => [
   v.photos,
   v.draft,
   v.description,
-  v.livingSqm
+  v.livingSqm,
+  v.bedsMax,
+  v.bathsMax,
+  v.sqmMax,
+  v.livingMax,
+  v.landMax
 ];
 export type Listing = ReturnType<typeof validate>['value'];
 export const refTaken = (e: unknown) =>
@@ -262,9 +311,9 @@ export async function insertListing(v: Listing, by: string, ai: ListingAi | null
       const row = await one<Row>(
         `insert into listings (id, mode, name, area, type, beds, sqm, price, own, rent, am, ex, hue, line, photo,
                                published, ref_code, land_sqm, baths, photos, draft, description, living_sqm,
-                               updated_by, ai)
+                               beds_max, baths_max, sqm_max, living_max, land_max, updated_by, ai)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-                 $23, $24, $25)
+                 $23, $24, $25, $26, $27, $28, $29, $30)
          returning ${LISTING_COLS}`,
         [randomBytes(4).toString('hex').toUpperCase(), ...values(v), by, ai]
       );
@@ -322,7 +371,8 @@ adminListings.put('/:id', requirePage('properties'), async (req, res) => {
       `update listings set mode = $2, name = $3, area = $4, type = $5, beds = $6, sqm = $7, price = $8, own = $9,
               rent = $10, am = $11, ex = $12, hue = $13, line = $14, photo = $15, published = $16,
               ref_code = $17, land_sqm = $18, baths = $19, photos = $20, draft = $21, description = $22, living_sqm = $23,
-              updated_by = $24, ai = ${CLEAR_CHECKS_WHEN('$16')},
+              beds_max = $24, baths_max = $25, sqm_max = $26, living_max = $27, land_max = $28,
+              updated_by = $29, ai = ${CLEAR_CHECKS_WHEN('$16')},
               updated_at = now()
         where id = $1
         returning ${LISTING_COLS}`,

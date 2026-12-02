@@ -1,5 +1,5 @@
 import PropertyImage from '@/components/site/PropertyImage';
-import {placeOf, TYPES, type Listing} from '@/concierge/data';
+import {placeOf, span, TYPES, type Listing} from '@/concierge/data';
 import {thb} from '@/lib/format';
 import {listingPath} from '@/lib/seo';
 
@@ -66,18 +66,18 @@ export default function ListingCard({
         <span className="flex items-center gap-[14px] text-muted text-[13px]">
           <span className="flex items-center gap-[5px]">
             <Icon d={BED} />
-            {l.beds} bed
+            {span(l.beds, l.bedsMax)} bed
           </span>
           {l.baths ? (
             <span className="flex items-center gap-[5px]">
               <Icon d={BATH} />
-              {l.baths} bath
+              {span(l.baths, l.bathsMax)} bath
             </span>
           ) : null}
           {l.sqm ? (
             <span className="flex items-center gap-[5px]">
               <Icon d={AREA} />
-              {l.sqm} m²
+              {span(l.sqm, l.sqmMax)} m²
             </span>
           ) : null}
           <span>{TYPES[l.type]}</span>

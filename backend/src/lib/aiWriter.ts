@@ -1,11 +1,15 @@
 /* AI listing drafts: Claude looks at a property's photos and the team's notes and writes the listing text and the
-   details it can see. Rent/sale, type, area and price come from the staff when they filled them in; otherwise Claude
+   details it can see. Its job is to save staff typing: every figure written in the notes must end up in the property.
+   Bedrooms, bathrooms and sizes are also read straight from the notes by lib/specs.ts (single values or ranges, Thai
+   units), which wins over the AI; ranges fill the field with the first figure and *Max with the last, and the full
+   description is made to state every figure and range from the notes. Rent/sale, type, area and price come from the staff when they filled them in; otherwise Claude
    reads them from the notes (the price only ever from a number written there, checked below). Everything it inferred
    is returned in `check` so the reviewer looks at it before approving. */
 import Anthropic from '@anthropic-ai/sdk';
 import {env} from '../config/env.js';
 import {TYPES} from '../routes/listings.js';
 import {placeIn, type Area} from './settings.js';
+import {figuresIn, specsIn, withKeyDetails, type Range} from './specs.js';
 
 export const aiEnabled = () => !!env.ai.apiKey;
 
@@ -59,6 +63,12 @@ export interface AiListing {
   sqm: number | null;
   living: number | null;
   land: number | null;
+  /* the last figure of a range ("3–5 bedrooms" → beds 3, bedsMax 5); null for a single value */
+  bedsMax: number | null;
+  bathsMax: number | null;
+  sqmMax: number | null;
+  livingMax: number | null;
+  landMax: number | null;
   own: string | null;
   am: string[];
   ex: string[];
@@ -131,6 +141,11 @@ const schemaFor = (areas: Area[]) => ({
     'sqm',
     'living',
     'land',
+    'bedsMax',
+    'bathsMax',
+    'sqmMax',
+    'livingMax',
+    'landMax',
     'own',
     'am',
     'ex',
@@ -164,22 +179,38 @@ const schemaFor = (areas: Area[]) => ({
     line: {type: 'string', description: 'One or two sentences for the property card, at most 220 characters'},
     description: {
       type: 'string',
-      description: 'Full description for the property page: 2 to 4 short paragraphs separated by a blank line'
+      description:
+        'Full description for the property page: 2 to 4 short paragraphs separated by a blank line. It must state every figure the notes give, exactly, including ranges and unit types (e.g. "3–5 bedrooms and 4–6 bathrooms", "land from 370 to 907 m²", "a 49,600 m² project")'
     },
-    beds: {type: 'integer', description: 'Bedrooms: from the notes, else your best estimate from the photos'},
-    baths: nullable('integer', 'Bathrooms if stated or clearly countable, else null'),
+    beds: {
+      type: 'integer',
+      description:
+        'Bedrooms: from the notes (for a range or several unit types, the smallest, e.g. "3–5 bedrooms" → 3; "Studio" = 1; "4+1" → 4), else your best estimate from the photos'
+    },
+    bedsMax: nullable(
+      'integer',
+      'The largest bedroom count when the notes give a range or several unit types ("3–5" → 5, "4+1" → 5), else null'
+    ),
+    baths: nullable(
+      'number',
+      'Bathrooms: from the notes (halves allowed, e.g. 2.5; for a range the smallest), else if clearly countable in the photos, else null'
+    ),
+    bathsMax: nullable('number', 'The largest bathroom count when the notes give a range, else null'),
     sqm: nullable(
       'number',
-      'Floor area in m², exactly as written including decimals (e.g. 280.75): the total built-up / gross area (may include terraces and pool decks), ONLY if the notes state it, else null'
+      'Floor area in m², exactly as written including decimals (e.g. 280.75): the total built-up / gross area (may include terraces and pool decks), whenever the notes state it (for a range the smallest), else null'
     ),
+    sqmMax: nullable('number', 'The largest floor area when the notes give a range, else null'),
     living: nullable(
       'number',
-      'Living area in m², exactly as written including decimals: the indoor living space only, ONLY if the notes state it separately (e.g. "living area", "internal", "indoor"), else null. If the notes give one size without saying which, put it in sqm and leave this null'
+      'Living area in m², exactly as written including decimals: the indoor living space only, ONLY if the notes state it separately (e.g. "living area", "internal", "indoor"), else null. If the notes give one size without saying which, put it in sqm and leave this null. For a range the smallest'
     ),
+    livingMax: nullable('number', 'The largest living area when the notes give a range, else null'),
     land: nullable(
       'number',
-      'Land / plot size in m², exactly as written including decimals, ONLY if the notes state it, else null'
+      "Land / plot size of one home in m² (convert: 1 rai = 1,600 m², 1 ngan = 400 m², 1 sq.wah = 4 m²), whenever the notes state it (for a range the smallest), else null. Not the whole project's area"
     ),
+    landMax: nullable('number', 'The largest land size when the notes give a range, else null'),
     own: nullable('string', 'Ownership for a sale (e.g. "Freehold", "Leasehold 30+30"), ONLY if the notes state it'),
     am: {
       type: 'array',
@@ -194,7 +225,8 @@ const schemaFor = (areas: Area[]) => ({
     check: {
       type: 'array',
       items: {type: 'string', enum: [...CHECKABLE]},
-      description: 'Every field you estimated from the photos or were unsure of, rather than read from the notes'
+      description:
+        "Only the fields you estimated from the photos because the notes don't say them. Never a field copied from the notes"
     }
   }
 });
@@ -204,8 +236,13 @@ given photos of one property, the agent's short notes, and the facts the agent e
 person reviews before it is published.
 
 Rules:
-- Use only what the notes say and what the photos clearly show. Never invent sizes, distances, prices, ownership, building
-  or project names, views, or facilities you can't see. If unsure, leave it out of the text and add the field to "check".
+- You save the agent typing: use EVERYTHING the notes say. Every figure in the notes (bedrooms, bathrooms, sizes, land,
+  project size, distances, unit types) must appear in the fields and in the full description, exactly as given.
+- Ranges and several unit types are normal for developer projects ("3–5 bedrooms", "land 370–907 m²", "Studio to 3
+  bedrooms"): put the smallest figure in the field, the largest in its *Max field, and write the full range in the
+  description. A range is a fact, not a doubt: never leave it out.
+- Never invent anything the notes and photos don't give: no made-up sizes, distances, prices, ownership, building or project
+  names, views or facilities. Only what you had to estimate from the photos goes in "check".
 - The price, area, rent/sale and property type entered by the agent are correct; don't contradict them. Any of them
   marked "not entered" must be read from the notes (the type may also come from the photos); return null when the notes
   don't say, and never estimate a price. Don't repeat the price in the text (the website shows it).
@@ -230,15 +267,6 @@ const whole = (v: unknown, min: number, max: number) =>
 /* a size in m² with up to 2 decimals */
 const size = (v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) && v >= 10 && v <= 1_000_000 ? Math.round(v * 100) / 100 : null;
-/* every plain number written in the notes: "280", "280.75", "1,250.5", "280,75" */
-function numbersIn(notes: string) {
-  const found = new Set<number>();
-  for (const m of notes.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d{1,2})?/g))
-    found.add(
-      Math.round(Number(/^\d+,\d{1,2}$/.test(m[0]) ? m[0].replace(',', '.') : m[0].replace(/,/g, '')) * 100) / 100
-    );
-  return found;
-}
 
 /* every amount written in the notes, in THB: "70,000" · "70k" · "14.9M" · "14.9 million" · "2.5 mb" */
 export function amountsIn(notes: string) {
@@ -361,22 +389,39 @@ export async function writeListing(
       422
     );
   const buy = mode === 'buy' || mode === 'both';
-  let beds = whole(out.beds, 1, 20);
+  /* Bedrooms, bathrooms and sizes: what the notes say, read by the server (specs.ts), wins. Only when it finds
+     nothing does the AI's figure count, and then only a figure the notes contain (also after unit conversion,
+     66 sq.wah = 264 m²) or, for bedrooms and bathrooms, one counted from the photos (marked "please check"). */
+  const specs = specsIn(facts.notes);
+  const written = figuresIn(facts.notes);
+  const stated = (n: number | null) => (n !== null && written.has(n) ? n : null);
+  const halves = (v: unknown) => (typeof v === 'number' && v >= 1 && v <= 20 && Number.isInteger(v * 2) ? v : null);
+  const pick = (
+    key: 'beds' | 'baths' | 'sqm' | 'living' | 'land',
+    fromNotes: Range | undefined,
+    ai: number | null,
+    aiMax: number | null
+  ): [number | null, number | null] => {
+    if (fromNotes) {
+      check.delete(key);
+      return [fromNotes.min, fromNotes.max > fromNotes.min ? fromNotes.max : null];
+    }
+    return [ai, ai !== null && aiMax !== null && aiMax > ai ? aiMax : null];
+  };
+  let [beds, bedsMax] = pick('beds', specs.beds, whole(out.beds, 1, 20), whole(out.bedsMax, 1, 20));
   if (beds === null) {
     beds = 1;
     check.add('beds');
   }
-  /* sizes and ownership must come from the notes: drop a number the notes don't contain */
-  const written = numbersIn(facts.notes);
-  const stated = (n: number | null) => (n !== null && written.has(n) ? n : null);
-  const sqm = stated(size(out.sqm));
-  let living = stated(size(out.living));
-  /* the indoor part can't be larger than the whole: leave it for the reviewer */
-  if (living !== null && sqm !== null && living > sqm) {
-    living = null;
+  const [baths, bathsMax] = pick('baths', specs.baths, halves(out.baths), halves(out.bathsMax));
+  const [sqm, sqmMax] = pick('sqm', specs.sqm, stated(size(out.sqm)), stated(size(out.sqmMax)));
+  let [living, livingMax] = pick('living', specs.living, stated(size(out.living)), stated(size(out.livingMax)));
+  /* the indoor part can't be larger than the whole: an AI figure that says so is left for the reviewer */
+  if (!specs.living && living !== null && sqm !== null && living > sqm) {
+    [living, livingMax] = [null, null];
     check.add('living');
   }
-  const land = stated(size(out.land));
+  const [land, landMax] = pick('land', specs.land, stated(size(out.land)), stated(size(out.landMax)));
   const own =
     buy && /freehold|leasehold|chanote|company|quota|foreign|lease/i.test(facts.notes) ? clip(out.own, 80) : '';
   return {
@@ -387,12 +432,18 @@ export async function writeListing(
     rent,
     name: clip(out.name, 80) || 'Untitled property',
     line: clip(out.line, 240),
-    description: clip(out.description, 5000),
+    /* every figure and range from the notes, even if the AI left one out ("Key details" paragraph) */
+    description: clip(withKeyDetails(clip(out.description, 4700), specs), 5000),
     beds,
-    baths: whole(out.baths, 1, 20),
+    baths,
     sqm,
     living,
     land,
+    bedsMax,
+    bathsMax,
+    sqmMax,
+    livingMax,
+    landMax,
     own: own || null,
     am: (Array.isArray(out.am) ? out.am : []).filter((a): a is string => a in AMENITY_LABEL),
     ex: (Array.isArray(out.ex) ? out.ex : [])

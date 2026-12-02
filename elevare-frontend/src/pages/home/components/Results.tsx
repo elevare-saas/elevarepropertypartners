@@ -1,6 +1,6 @@
 import {alsoLabel} from '@/components/site/ListingCard';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {CONFIG, LISTINGS, PERSONAS, TYPES, type Listing} from '@/concierge/data';
+import {CONFIG, LISTINGS, maxBeds, PERSONAS, span, TYPES, type Listing} from '@/concierge/data';
 import {
   addDays,
   big,
@@ -126,10 +126,11 @@ function CompareTable() {
       }
     ],
     ['Area', p => p.area],
-    ['Type', p => `${p.beds}-bed ${TYPES[p.type].toLowerCase()}`],
-    ['Bathrooms', p => (p.baths ? String(p.baths) : '—')],
-    ['Size', p => (p.sqm ? p.sqm + ' m²' : '—')],
-    ['Living area', p => (p.living ? p.living + ' m²' : '—')],
+    ['Type', p => `${span(p.beds, p.bedsMax)}-bed ${TYPES[p.type].toLowerCase()}`],
+    ['Bathrooms', p => (p.baths ? span(p.baths, p.bathsMax) : '—')],
+    ['Size', p => (p.sqm ? span(p.sqm, p.sqmMax) + ' m²' : '—')],
+    ['Living area', p => (p.living ? span(p.living, p.livingMax) + ' m²' : '—')],
+    ['Land', p => (p.land ? span(p.land, p.landMax) + ' m²' : '—')],
     ['Your must-haves', p => `${[...S.must].filter(m => p.am.includes(m)).length} of ${S.must.size}`],
     ['Match', p => score(p) + '%'],
     ...(rent
@@ -283,11 +284,11 @@ export function Match() {
             <div>
               <h2 className="text-[34px]">{p.name}</h2>
               <div className="text-muted text-[13px] mt-[4px]">
-                {p.area} · {TYPES[p.type]} · {p.beds} bedroom{p.beds > 1 ? 's' : ''}
-                {p.baths ? ` · ${p.baths} bathroom${p.baths > 1 ? 's' : ''}` : ''}
-                {p.sqm ? ` · ${p.sqm} m²${p.living ? ' floor' : ''}` : ''}
-                {p.living ? ` · ${p.living} m² living` : ''}
-                {p.land ? ` · ${p.land} m² land` : ''}
+                {p.area} · {TYPES[p.type]} · {span(p.beds, p.bedsMax)} bedroom{maxBeds(p) > 1 ? 's' : ''}
+                {p.baths ? ` · ${span(p.baths, p.bathsMax)} bathroom${(p.bathsMax ?? p.baths) > 1 ? 's' : ''}` : ''}
+                {p.sqm ? ` · ${span(p.sqm, p.sqmMax)} m²${p.living ? ' floor' : ''}` : ''}
+                {p.living ? ` · ${span(p.living, p.livingMax)} m² living` : ''}
+                {p.land ? ` · ${span(p.land, p.landMax)} m² land` : ''}
               </div>
             </div>
             <div className="text-right upto520:text-left">
@@ -453,7 +454,7 @@ export function Match() {
                 <span>
                   <b className="block text-[15px]">{x.p.name}</b>
                   <small className="block text-muted text-[12.5px]">
-                    {x.p.area} · {x.p.beds} bed {TYPES[x.p.type].toLowerCase()} ·{' '}
+                    {x.p.area} · {span(x.p.beds, x.p.bedsMax)} bed {TYPES[x.p.type].toLowerCase()} ·{' '}
                     <span className={num}>{money(x.p.price)}</span>
                     {rent ? '/mo' : ''}
                   </small>

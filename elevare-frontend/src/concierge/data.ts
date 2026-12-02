@@ -28,6 +28,12 @@ export interface Listing {
   beds: number;
   /* optional */
   baths?: number;
+  /* project listings with several unit types: the top of each range ("3–5 bedrooms" → beds 3, bedsMax 5) */
+  bedsMax?: number;
+  bathsMax?: number;
+  sqmMax?: number;
+  livingMax?: number;
+  landMax?: number;
   /* floor (built-up) area in m²: optional, so check before using */
   sqm?: number;
   /* indoor living area in m² (part of the floor area): optional */
@@ -217,6 +223,11 @@ export const BUY_REC = {home: 'Nai Harn', holiday: 'Kamala', invest: 'Bang Tao'}
 
 /* published listings from the API, filled by loadListings.ts before the home modules load; no sample fallback */
 export const LISTINGS: Listing[] = [];
+/* "3" or "3–5" (a range of unit types) */
+export const span = (min: number | undefined, max?: number) =>
+  min === undefined ? '' : max !== undefined && max > min ? `${min}–${max}` : `${min}`;
+/* the most bedrooms the property offers (its largest unit type) */
+export const maxBeds = (p: Pick<Listing, 'beds' | 'bedsMax'>) => Math.max(p.beds, p.bedsMax ?? p.beds);
 /* the property's real id, for links and the API (the rent copy of a property for rent and sale has its own) */
 export const homeIdOf = (l: Pick<Listing, 'id' | 'home'>) => l.home ?? l.id;
 export const homeIdFrom = (id: string) => id.replace(/:rent$/, '');

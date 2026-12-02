@@ -6,3 +6,4 @@ dist
 .vercel
 backend/uploads/
 *.log
+backend/backups/
