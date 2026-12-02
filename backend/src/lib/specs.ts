@@ -213,9 +213,17 @@ function missingFrom(description: string, s: Specs): SpecKey[] {
     new RegExp(String.raw`(?<![\d.])${String(n).replace('.', '\\.')}(?![\d])`).test(plain) ||
     /* "three-bedroom" states 3 */
     (Number.isInteger(n) && n < WORDS.length && new RegExp(String.raw`\b${WORDS[n]}\b`, 'i').test(plain));
+  const word = (n: number) =>
+    String.raw`(?:${String(n).replace('.', '\\.')}${Number.isInteger(n) && n < WORDS.length ? '|' + WORDS[n] : ''})`;
+  /* a range must be stated as one ("3–5", "3 to 5", "from 3 to 5", "between 3 and 5"), not just both numbers somewhere */
+  const hasRange = (a: number, b: number) =>
+    new RegExp(
+      String.raw`(?<![\d.])${word(a)}(?:\s*m²|\s*sq\.?\s?m\.?)?\s*(?:–|—|-|to|and|up to)\s*${word(b)}(?![\d])`,
+      'i'
+    ).test(plain);
   return (Object.keys(s) as SpecKey[]).filter(k => {
     const r = s[k]!;
-    return !has(r.min) || !has(r.max);
+    return r.max > r.min ? !hasRange(r.min, r.max) : !has(r.min);
   });
 }
 
