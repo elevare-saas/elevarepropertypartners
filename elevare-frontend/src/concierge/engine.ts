@@ -153,7 +153,7 @@ export interface Ranked {
   fit?: boolean;
 }
 export const ranked = (): Ranked[] =>
-  LISTINGS.filter(p => p.mode === (S.mode || 'rent'))
+  LISTINGS.filter(inSearch)
     .map(p => ({p, s: score(p)}))
     .sort((a, b) => b.s - a.s);
 
@@ -165,8 +165,10 @@ interface Override {
   beds?: number;
   b?: number;
 }
+/* in the current search: rent or sale, and for a "Rent & sale" search only homes offered both ways */
+export const inSearch = (p: Listing) => p.mode === (S.mode || 'rent') && (!S.both || !!p.also);
 function fitsWith(p: Listing, o: Override = {}) {
-  if (p.mode !== (S.mode || 'rent')) return false;
+  if (!inSearch(p)) return false;
   const area = 'area' in o ? o.area : S.done.has('area') ? S.area : null;
   const type = 'type' in o ? o.type : S.done.has('property') ? S.type : 'any';
   const beds = 'beds' in o ? o.beds : S.done.has('property') ? S.beds : 0;
@@ -177,7 +179,7 @@ function fitsWith(p: Listing, o: Override = {}) {
   return p.price <= b! * 1.1;
 }
 export const pool = (o: Override = {}) => LISTINGS.filter(p => fitsWith(p, o));
-export const total = () => LISTINGS.filter(p => p.mode === (S.mode || 'rent')).length;
+export const total = () => LISTINGS.filter(inSearch).length;
 /* one data-driven nudge for the live panel */
 export function insight() {
   const now = pool(),

@@ -31,6 +31,7 @@ export function chooseMode(m: Mode) {
     S.view = 'viewing';
   }
   S.mode = m;
+  S.both = false;
   if (cur === 'welcome') {
     S.done.add('mode');
     go('who');
@@ -278,11 +279,23 @@ export function restart() {
   go('welcome', false);
 }
 /* "Match me": parse the free text into a brief, then jump to the first gap */
-export function askGo(text: string) {
+/* the home page search bar. choice: what the visitor picked next to it (rent, sale, or homes offered both ways);
+   without one, the words decide ("buy", "for sale"… = sale) */
+export type SearchFor = Mode | 'both';
+export const hasBothHomes = () => LISTINGS.some(l => !!l.also);
+export function askGo(text: string, choice?: SearchFor) {
   const txt = text.trim();
+  const apply = () => {
+    if (!choice) return;
+    S.mode = choice === 'buy' ? 'buy' : 'rent';
+    S.both = choice === 'both';
+  };
+  if (choice === 'both' && !hasBothHomes()) return alert('There are no homes for rent and sale right now.');
   if (!txt) {
-    if (unavailable('rent')) return;
-    S.mode = 'rent';
+    const m = choice === 'buy' ? 'buy' : 'rent';
+    if (unavailable(m)) return;
+    S.mode = m;
+    S.both = choice === 'both';
     S.done.add('mode');
     go('who');
     return;
@@ -291,6 +304,7 @@ export function askGo(text: string) {
   setS(fresh());
   S.name = name;
   parseAsk(txt);
+  apply();
   if (unavailable(S.mode)) return;
   if (!S.must.size && !S.who) S.must.add(S.type === 'condo' ? 'gym' : 'pool');
   if (S.mode === 'rent' && S.who && !S.vibe && S.who !== 'friends') S.done.add('vibe');

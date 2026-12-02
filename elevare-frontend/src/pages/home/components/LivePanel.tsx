@@ -37,7 +37,7 @@ export default function LivePanel() {
           <span className={eyebrow}>Live matches</span>
           <span className="text-[13px] text-muted">
             <b className="font-display text-[30px] font-medium text-ink mr-[4px] tabular-nums">{now.length}</b> of {tot}{' '}
-            {rent ? 'rentals' : 'properties'} fit
+            {S.both ? 'homes for rent & sale' : rent ? 'rentals' : 'properties'} fit
           </span>
           <span className="col-[1/-1] h-[3px] bg-line rounded-[3px] overflow-hidden">
             <i

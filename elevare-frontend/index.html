@@ -101,61 +101,7 @@
   <body>
     <!-- loading screen: shown at once, removed by src/lib/boot.ts when the page and its first photos are ready.
          If the app never starts, the CSS fades it out after 20 s so the page underneath is still reachable. -->
-    <style>
-      #boot {
-        position: fixed;
-        inset: 0;
-        z-index: 2147483000;
-        display: grid;
-        place-items: center;
-        align-content: center;
-        gap: 22px;
-        background: #050409;
-        transition: opacity 0.45s ease;
-        animation: boot-giveup 0.45s ease 20s forwards;
-      }
-      #boot.boot-done {
-        opacity: 0;
-        pointer-events: none;
-      }
-      #boot img {
-        width: 64px;
-        height: auto;
-        animation: boot-pulse 1.6s ease-in-out infinite;
-      }
-      #boot span {
-        width: 30px;
-        height: 30px;
-        border-radius: 50%;
-        border: 3px solid rgba(255, 255, 255, 0.14);
-        border-top-color: #e05cb5;
-        animation: boot-spin 0.8s linear infinite;
-      }
-      @keyframes boot-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      @keyframes boot-pulse {
-        50% {
-          opacity: 0.55;
-        }
-      }
-      @keyframes boot-giveup {
-        to {
-          opacity: 0;
-          visibility: hidden;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #boot img {
-          animation: none;
-        }
-        #boot span {
-          animation-duration: 1.6s;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/boot.css" />
     <div id="boot" role="status" aria-label="Loading">
       <img src="/elevare-mark.png" alt="" />
       <span></span>

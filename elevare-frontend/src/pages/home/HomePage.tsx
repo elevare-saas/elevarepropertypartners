@@ -175,7 +175,7 @@ function computeProgress() {
 function computeBrief(): [string, string][] {
   if (cur === 'welcome' || cur === 'matching') return [];
   const it: [string, string][] = [];
-  if (S.done.has('mode') && S.mode) it.push(['mode', S.mode === 'rent' ? 'Rent' : 'Buy']);
+  if (S.done.has('mode') && S.mode) it.push(['mode', S.both ? 'Rent & sale' : S.mode === 'rent' ? 'Rent' : 'Buy']);
   if (S.done.has('who') && S.who) it.push(['who', whoLabel()]);
   if (S.vibe && vibeOf()) it.push(['vibe', vibeOf()![1]]);
   if (S.done.has('area') && S.area) it.push(['area', S.area === 'any' ? 'Anywhere' : S.area]);

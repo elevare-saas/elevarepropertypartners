@@ -1,7 +1,7 @@
 /* Hero: one headline, one line, rent / buy, or describe the home, over a fixed slideshow of scenery. */
 import {useEffect, useState} from 'react';
 import {hasHomes} from '@/concierge/data';
-import {askGo} from '@/concierge/actions';
+import {askGo, hasBothHomes, type SearchFor} from '@/concierge/actions';
 import {cx} from '@/lib/format';
 import {ModeButtons, wrap} from './parts';
 
@@ -12,15 +12,61 @@ const photos = [
   {src: '/hero/villa-twilight.webp', w: 1344, h: 752},
   {src: '/hero/penthouse-terrace.webp', w: 1344, h: 752}
 ];
+const CHOICE_LABEL: Record<SearchFor, string> = {rent: 'For rent', buy: 'For sale', both: 'Rent & sale'};
+/* what the words ask for, until the visitor picks one: "for sale", "buy"… = sale; "rent or buy" = both */
+function guess(text: string, choices: SearchFor[]): SearchFor {
+  const t = text.toLowerCase();
+  const sale = /\b(buy|buying|purchase|invest|investment|for sale|freehold|leasehold)\b/.test(t);
+  const rent = /\b(rent|rental|renting|lease|monthly|per month|long.?term)\b/.test(t);
+  const pick: SearchFor = sale && rent ? 'both' : sale ? 'buy' : 'rent';
+  return choices.includes(pick) ? pick : choices[0];
+}
+
 function AskBar() {
   const [v, setV] = useState('');
+  const choices = [
+    ...(['rent', 'buy'] as const).filter(hasHomes),
+    ...(hasBothHomes() ? (['both'] as const) : [])
+  ] as SearchFor[];
+  /* picked by hand; until then it follows the words */
+  const [picked, setPicked] = useState<SearchFor | null>(null);
+  const choice = picked ?? guess(v, choices);
+  return (
+    <div className="grid gap-[10px] max-w-[560px]">
+      {choices.length > 1 && (
+        <div role="radiogroup" aria-label="Looking for" className="flex flex-wrap gap-[6px]">
+          {choices.map(c => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={choice === c}
+              onClick={() => setPicked(c)}
+              className={cx(
+                'rounded-full py-[7px] px-[15px] text-[13.5px] cursor-pointer border backdrop-blur-[10px]',
+                choice === c
+                  ? 'bg-white text-[#17131d] border-white font-semibold'
+                  : 'bg-[rgba(17,14,24,.55)] text-[rgba(255,255,255,.85)] border-[rgba(255,255,255,.22)] hover:border-white'
+              )}
+            >
+              {CHOICE_LABEL[c]}
+            </button>
+          ))}
+        </div>
+      )}
+      <AskInput v={v} setV={setV} onGo={() => askGo(v, choice)} />
+    </div>
+  );
+}
+
+function AskInput({v, setV, onGo}: {v: string; setV: (v: string) => void; onGo: () => void}) {
   return (
     <form
       role="search"
       aria-label="Describe the home you want"
       onSubmit={e => {
         e.preventDefault();
-        askGo(v);
+        onGo();
       }}
       className="flex items-center gap-[8px] bg-[rgba(17,14,24,.7)] backdrop-blur-[14px] border border-[rgba(255,255,255,.18)] rounded-full p-[6px] pl-[22px] max-w-[560px]"
     >

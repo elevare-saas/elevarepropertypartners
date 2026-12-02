@@ -19,6 +19,8 @@ export type Step =
 
 export interface State {
   mode: Mode | null;
+  /* "Rent & sale" search: only homes offered both ways (shown at their monthly rent, sale price noted) */
+  both: boolean;
   who: string | null;
   vibe: string | null;
   people: number | null;
@@ -49,6 +51,7 @@ export interface State {
 
 export const fresh = (): State => ({
   mode: null,
+  both: false,
   who: null,
   vibe: null,
   people: null,
