@@ -27,6 +27,9 @@ interface Draft {
   landMax: string;
   refCode: string;
   price: string;
+  /* no price yet: "Price upon request" on the website */
+  priceOnRequest: boolean;
+  rentOnRequest: boolean;
   own: string;
   rent: string;
   am: string[];
@@ -56,7 +59,9 @@ const fromListing = (l: AdminListing | null, suggestedRef: string): Draft =>
         livingMax: l.livingMax ? String(l.livingMax) : '',
         landMax: l.landMax ? String(l.landMax) : '',
         refCode: l.refCode ?? '',
-        price: String(l.price),
+        price: l.price === null ? '' : String(l.price),
+        priceOnRequest: !!l.priceOnRequest,
+        rentOnRequest: !!l.rentOnRequest,
         own: l.own || '',
         rent: l.rent ? String(l.rent) : '',
         am: l.am,
@@ -84,6 +89,8 @@ const fromListing = (l: AdminListing | null, suggestedRef: string): Draft =>
         landMax: '',
         refCode: suggestedRef,
         price: '',
+        priceOnRequest: false,
+        rentOnRequest: false,
         own: '',
         rent: '',
         am: [],
@@ -127,9 +134,18 @@ const toInput = (d: Draft): ListingInput => {
     livingMax: d.livingMax.trim() ? Number(d.livingMax.replace(',', '.')) : null,
     landMax: d.landMax.trim() ? Number(d.landMax.replace(',', '.')) : null,
     refCode: d.refCode.trim().toUpperCase(),
-    price: Number(digits(d.price)),
+    price: d.priceOnRequest ? null : Number(digits(d.price)),
+    priceOnRequest: d.priceOnRequest,
+    rentOnRequest: d.mode === 'both' && d.rentOnRequest,
     own: buy ? d.own.trim() || null : undefined,
-    rent: buy ? (digits(d.rent) ? Number(digits(d.rent)) : null) : undefined,
+    rent:
+      buy && !(d.mode === 'both' && d.rentOnRequest)
+        ? digits(d.rent)
+          ? Number(digits(d.rent))
+          : null
+        : buy
+          ? null
+          : undefined,
     am: d.am,
     ex: d.ex
       .split('\n')
@@ -147,6 +163,30 @@ const toInput = (d: Draft): ListingInput => {
 export function nextRefCode(listings: Pick<AdminListing, 'refCode'>[]) {
   const top = Math.max(0, ...listings.map(l => Number(/^ELV-(\d+)$/i.exec(l.refCode ?? '')?.[1] ?? 0)));
   return `ELV-${String(top + 1).padStart(3, '0')}`;
+}
+
+/* "Price upon request": the property is posted without a price; visitors ask for it */
+function OnRequest({checked, onChange, text}: {checked: boolean; onChange: (v: boolean) => void; text: string}) {
+  return (
+    <span className="flex items-center gap-[8px] mt-[6px] text-[13px] text-muted cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={e => onChange(e.target.checked)}
+        className="w-[16px] h-[16px] accent-[#E05CB5] cursor-pointer"
+        aria-label={text}
+      />
+      {/* the field around it is a <label> for the price box: the text toggles the tick itself */}
+      <span
+        onClick={e => {
+          e.preventDefault();
+          onChange(!checked);
+        }}
+      >
+        {text}
+      </span>
+    </span>
+  );
 }
 
 /* a figure with an optional "up to" box next to it, for project listings with several unit types (3 to 5 bedrooms) */
@@ -452,10 +492,16 @@ export default function ListingEditor({
             >
               <Input
                 inputMode="numeric"
-                required
-                value={d.price}
+                required={!d.priceOnRequest}
+                disabled={d.priceOnRequest}
+                value={d.priceOnRequest ? '' : d.price}
                 onChange={e => set('price', e.target.value)}
-                placeholder={buy ? 'e.g. 14900000' : 'e.g. 60000'}
+                placeholder={d.priceOnRequest ? 'Price upon request' : buy ? 'e.g. 14900000' : 'e.g. 60000'}
+              />
+              <OnRequest
+                checked={d.priceOnRequest}
+                onChange={v => set('priceOnRequest', v)}
+                text="Price upon request (no price yet)"
               />
             </Field>
             {buy && (
@@ -471,11 +517,19 @@ export default function ListingEditor({
               >
                 <Input
                   inputMode="numeric"
-                  required={both}
-                  value={d.rent}
+                  required={both && !d.rentOnRequest}
+                  disabled={both && d.rentOnRequest}
+                  value={both && d.rentOnRequest ? '' : d.rent}
                   onChange={e => set('rent', e.target.value)}
-                  placeholder="e.g. 70000"
+                  placeholder={both && d.rentOnRequest ? 'Rent upon request' : 'e.g. 70000'}
                 />
+                {both && (
+                  <OnRequest
+                    checked={d.rentOnRequest}
+                    onChange={v => set('rentOnRequest', v)}
+                    text="Rent upon request (no rent yet)"
+                  />
+                )}
               </Field>
             )}
           </div>

@@ -1,12 +1,15 @@
 import PropertyImage from '@/components/site/PropertyImage';
-import {placeOf, span, TYPES, type Listing} from '@/concierge/data';
+import {placeOf, POA, span, TYPES, type Listing} from '@/concierge/data';
 import {thb} from '@/lib/format';
 import {listingPath} from '@/lib/seo';
 
-const priceLabel = (l: Pick<Listing, 'price' | 'mode'>) => thb(l.price) + (l.mode === 'rent' ? ' / month' : '');
+const priceLabel = (l: Pick<Listing, 'price' | 'mode'>) =>
+  l.price === null ? POA : thb(l.price) + (l.mode === 'rent' ? ' / month' : '');
 /* a property for rent and sale: the other option, under the price */
 export const alsoLabel = (a: NonNullable<Listing['also']>) =>
-  a.mode === 'rent' ? `Also for rent: ${thb(a.price)} / month` : `Also for sale: ${thb(a.price)}`;
+  a.mode === 'rent'
+    ? `Also for rent: ${a.price === null ? 'price upon request' : `${thb(a.price)} / month`}`
+    : `Also for sale: ${a.price === null ? 'price upon request' : thb(a.price)}`;
 
 const Icon = ({d}: {d: string}) => (
   <svg

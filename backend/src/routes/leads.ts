@@ -141,6 +141,10 @@ publicLeads.post('/', async (req, res) => {
         `Via: ${s('channel')}`,
         `Home: ${s('listing')} (${s('listing_id')})`,
         `Reference code: ${s('listing_ref')}`,
+        /* a home without a price yet: the visitor is asking for it */
+        ...(doc.listing_id && (doc.price_thb === null || doc.price_thb === undefined)
+          ? ['Price: upon request (send them the price)']
+          : []),
         `Area: ${s('area')}`,
         `Budget (THB): ${s('budget_thb')}`,
         `Viewing: ${s('viewing')} ${s('day')} ${s('time')}`,

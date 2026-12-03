@@ -37,13 +37,11 @@ const span = (min: number | null, max: number | null) =>
 const area = (l: ListingRow, before: string, after = '') =>
   l.sqm != null ? `${before}${span(l.sqm, l.sqmMax)} m²${after}` : '';
 const bedsText = (l: ListingRow) => span(l.beds, l.bedsMax);
-const thb = (n: number) => '฿' + n.toLocaleString('en-US');
+/* null = price upon request */
+const thb = (n: number | null) => (n == null ? 'Price upon request' : '฿' + n.toLocaleString('en-US'));
+const perMonth = (n: number | null) => (n == null ? 'rent upon request' : `${thb(n)}/month`);
 const priceText = (l: ListingRow) =>
-  l.mode === 'rent'
-    ? `${thb(l.price)}/month`
-    : l.mode === 'both' && l.rent != null
-      ? `${thb(l.price)} or ${thb(l.rent)}/month`
-      : thb(l.price);
+  l.mode === 'rent' ? perMonth(l.price) : l.mode === 'both' ? `${thb(l.price)} or ${perMonth(l.rent)}` : thb(l.price);
 const modeText = (l: ListingRow) =>
   l.mode === 'rent' ? 'for rent' : l.mode === 'both' ? 'for rent or sale' : 'for sale';
 const published = async () =>
@@ -105,11 +103,11 @@ function listingJsonLd(l: ListingRow, areas: Area[]) {
     offers: [
       ...(l.mode !== 'rent' ? [{price: l.price, fn: 'Sell'}] : []),
       ...(l.mode === 'rent' ? [{price: l.price, fn: 'LeaseOut'}] : []),
-      ...(l.mode === 'both' && l.rent != null ? [{price: l.rent, fn: 'LeaseOut'}] : [])
+      ...(l.mode === 'both' ? [{price: l.rent, fn: 'LeaseOut'}] : [])
     ].map(o => ({
       '@type': 'Offer',
-      price: o.price,
-      priceCurrency: 'THB',
+      /* price upon request: an offer without a price */
+      ...(o.price != null ? {price: o.price, priceCurrency: 'THB'} : {description: 'Price upon request'}),
       businessFunction: `http://purl.org/goodrelations/v1#${o.fn}`,
       availability: 'https://schema.org/InStock',
       seller: {'@id': abs('/#organization')}

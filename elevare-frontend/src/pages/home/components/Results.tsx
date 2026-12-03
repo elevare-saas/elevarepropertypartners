@@ -11,6 +11,7 @@ import {
   lead,
   links,
   money,
+  priceOf,
   reasons,
   reduced,
   refCode,
@@ -60,6 +61,7 @@ import {
   Screen
 } from './ui';
 import {cx} from '@/lib/format';
+import {whatsappUrl} from '@/lib/whatsapp';
 import {WhatsAppIcon} from '@/components/site/SiteChrome';
 import Gallery from '@/components/site/Gallery';
 
@@ -117,7 +119,7 @@ function CompareTable() {
   const hs = [...S.cmp].map(id => LISTINGS.find(p => p.id === id)).filter(Boolean) as Listing[],
     rent = S.mode !== 'buy';
   const rows: [string, (p: Listing) => string][] = [
-    ['Price', p => money(p.price) + (rent ? '/mo' : '')],
+    ['Price', p => priceOf(p, rent)],
     [
       'vs. area average',
       p => {
@@ -292,8 +294,24 @@ export function Match() {
               </div>
             </div>
             <div className="text-right upto520:text-left">
-              <span className={cx('text-[24px]', num)}>{money(p.price)}</span>
-              <small className="block text-muted text-[12px]">{rent ? 'per month' : 'asking price'}</small>
+              {p.price === null ? (
+                <>
+                  <span className="text-[20px] font-semibold">Price upon request</span>
+                  <a
+                    href={whatsappUrl(`Hi Elevare, could you send me the price of ${p.name} (${p.area})?`)}
+                    target="_blank"
+                    rel="noopener"
+                    className="block text-[12.5px] text-violet mt-[4px]"
+                  >
+                    Ask us for the price →
+                  </a>
+                </>
+              ) : (
+                <>
+                  <span className={cx('text-[24px]', num)}>{money(p.price)}</span>
+                  <small className="block text-muted text-[12px]">{rent ? 'per month' : 'asking price'}</small>
+                </>
+              )}
               {p.also && <small className="block text-[12.5px] text-violet mt-[4px]">{alsoLabel(p.also)}</small>}
             </div>
           </div>
@@ -327,7 +345,19 @@ export function Match() {
             </ul>
           </div>
           <div className="bg-surface-2 rounded-[14px] p-[16px] grid gap-[12px]">
-            {rent ? (
+            {p.price === null ? (
+              <div className={compareH}>
+                <b className="text-[15px]">Price upon request</b>
+                <a
+                  href={whatsappUrl(`Hi Elevare, could you send me the price of ${p.name} (${p.area})?`)}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-bold text-violet"
+                >
+                  Ask us on WhatsApp →
+                </a>
+              </div>
+            ) : rent ? (
               <>
                 <div className={compareH}>
                   <b className="text-[15px]">Monthly rent vs. {p.area} market</b>
@@ -455,8 +485,7 @@ export function Match() {
                   <b className="block text-[15px]">{x.p.name}</b>
                   <small className="block text-muted text-[12.5px]">
                     {x.p.area} · {span(x.p.beds, x.p.bedsMax)} bed {TYPES[x.p.type].toLowerCase()} ·{' '}
-                    <span className={num}>{money(x.p.price)}</span>
-                    {rent ? '/mo' : ''}
+                    <span className={num}>{priceOf(x.p, rent)}</span>
                   </small>
                   <small className="block text-ink text-[12.5px] mt-[2px]">
                     {x.fit
@@ -525,8 +554,7 @@ export function Book() {
         <ul className={cx(fitsList, 'mb-[14px]')}>
           {hs.map(h => (
             <li key={h.id} className={fitLi}>
-              {h.name}, {h.area} · {money(h.price)}
-              {rent ? '/mo' : ''}
+              {h.name}, {h.area} · {priceOf(h, rent)}
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
 /* Per-page head tags: title, description, robots, canonical, hreflang, Open Graph and JSON-LD.
    The backend writes the same tags into the HTML when it serves the site (backend/src/routes/seo.ts), so crawlers
    see them without JavaScript; this keeps them right in the browser and in development. */
-import {placeOf, provinceOf, span, TYPES, type Listing} from '@/concierge/data';
+import {placeOf, POA, provinceOf, span, TYPES, type Listing} from '@/concierge/data';
 import {thb} from '@/lib/format';
 import {assetUrl} from '@/services/apiBase';
 
@@ -110,7 +110,7 @@ export function listingSeo(l: Listing): Seo {
       ? assetUrl(l.photo)
       : abs(l.photo)
     : abs('/og/elevare-og.jpg');
-  const price = thb(l.price) + (l.mode === 'rent' ? ' / month' : '');
+  const price = l.price === null ? POA : thb(l.price) + (l.mode === 'rent' ? ' / month' : '');
   return {
     title: `${l.name}: ${describe(l)} | ${BRAND}`,
     description: `${describe(l)}.${l.sqm ? ` ${l.sqm} m²,` : ''} ${price}. ${l.line}`.slice(0, 300),

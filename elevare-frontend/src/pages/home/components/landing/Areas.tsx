@@ -7,9 +7,12 @@ import {cx, thb} from '@/lib/format';
 
 /* "rent from ฿13,500/mo", or the lowest sale price when the area has no rentals */
 function fromPrice(homes: Listing[]) {
-  const rent = homes.filter(l => l.mode === 'rent');
+  /* homes with a price upon request don't count for "from" */
+  const priced = homes.filter(l => l.price !== null) as (Listing & {price: number})[];
+  const rent = priced.filter(l => l.mode === 'rent');
   if (rent.length) return `rent from ${thb(Math.min(...rent.map(l => l.price)))}/mo`;
-  return `buy from ${thb(Math.min(...homes.map(l => l.price)))}`;
+  if (priced.length) return `buy from ${thb(Math.min(...priced.map(l => l.price)))}`;
+  return 'price upon request';
 }
 
 /* picked once per page load (listings are loaded before this module is imported) */

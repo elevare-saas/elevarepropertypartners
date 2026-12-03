@@ -21,7 +21,7 @@ export interface Listing {
   home?: string;
   mode: Mode;
   /* the other way it's offered: on both copies of a property for rent and sale */
-  also?: {mode: Mode; price: number};
+  also?: {mode: Mode; price: number | null};
   name: string;
   area: string;
   type: PropType;
@@ -40,7 +40,8 @@ export interface Listing {
   living?: number;
   /* plot size in m²: optional */
   land?: number;
-  price: number;
+  /* null = price upon request (no price yet): still listed and matched on everything else */
+  price: number | null;
   /* homes for sale: both optional; the site hides what's missing */
   own?: string;
   rent?: number;
@@ -223,6 +224,8 @@ export const BUY_REC = {home: 'Nai Harn', holiday: 'Kamala', invest: 'Bang Tao'}
 
 /* published listings from the API, filled by loadListings.ts before the home modules load; no sample fallback */
 export const LISTINGS: Listing[] = [];
+/* shown wherever a price would be when there's none yet */
+export const POA = 'Price upon request';
 /* "3" or "3–5" (a range of unit types) */
 export const span = (min: number | undefined, max?: number) =>
   min === undefined ? '' : max !== undefined && max > min ? `${min}–${max}` : `${min}`;

@@ -46,15 +46,21 @@ export interface AiFacts {
   price?: number;
   /* monthly rent, for a property for rent and sale */
   rent?: number;
+  /* staff ticked "Price upon request" (for "both": the sale price) / "Rent upon request" */
+  priceOnRequest?: boolean;
+  rentOnRequest?: boolean;
   notes: string;
 }
 export interface AiListing {
   mode: 'rent' | 'buy' | 'both';
   type: string;
   area: string;
-  price: number;
-  /* the monthly rent of a property for rent and sale, else null */
+  /* null = price upon request */
+  price: number | null;
+  /* the monthly rent of a property for rent and sale (null: rent upon request), else null */
   rent: number | null;
+  priceOnRequest: boolean;
+  rentOnRequest: boolean;
   name: string;
   line: string;
   description: string;
@@ -245,7 +251,8 @@ Rules:
   names, views or facilities. Only what you had to estimate from the photos goes in "check".
 - The price, area, rent/sale and property type entered by the agent are correct; don't contradict them. Any of them
   marked "not entered" must be read from the notes (the type may also come from the photos); return null when the notes
-  don't say, and never estimate a price. Don't repeat the price in the text (the website shows it).
+  don't say, and never estimate a price. If the notes say the price is upon request (POA, TBA, "contact us for the
+  price"), return null for it. Don't repeat the price in the text (the website shows it).
 - Title: "<beds>-Bed <one standout feature> <type> in <area>" (for a range of unit types "3–5 Bed …"), plain and factual,
   no project or building name.
 - Tone: warm, clear and specific, in British English, for international renters and buyers. No exclamation marks, no
@@ -280,6 +287,12 @@ export function amountsIn(notes: string) {
   return found;
 }
 const NOT_ENTERED = 'not entered: read it from the notes';
+/* the notes say there's no price yet */
+const ON_REQUEST_WORDS =
+  /price\s*(?:is\s*)?(?:available\s*)?(?:upon|on|by)\s*request|\bprice\s*(?:is\s*)?(?:TBA|TBC|TBD|to be (?:announced|confirmed|advised))|(?:contact|ask|enquire|inquire)\s+(?:us\s+|agent\s+)?for\s+(?:the\s+)?(?:price|pricing)|rent\s*(?:upon|on)\s*request/i;
+/* "POA" only in capitals ("Poa beach" is a place) */
+const ON_REQUEST_POA = /\bP\.?O\.?A\b\.?/;
+export const ON_REQUEST = {test: (s: string) => ON_REQUEST_WORDS.test(s) || ON_REQUEST_POA.test(s)};
 
 /* areas: the current area list (Website settings) */
 export async function writeListing(
@@ -368,21 +381,26 @@ export async function writeListing(
     readPrice !== null && amountsIn(facts.notes).has(readPrice) ? readPrice : null,
     'price'
   );
+  /* no price yet: staff ticked "upon request", or the notes say so ("Price upon request", "POA", "TBA"…) */
+  const notesSayOnRequest = ON_REQUEST.test(facts.notes);
+  const priceOnRequest = !price && (facts.priceOnRequest === true || notesSayOnRequest);
   /* for rent and sale: the monthly rent too, by the same rule */
   const readRent = whole(out.rent, 1, Number.MAX_SAFE_INTEGER);
   const rent =
     mode === 'both'
       ? fromAi(facts.rent, readRent !== null && amountsIn(facts.notes).has(readRent) ? readRent : null, 'rent')
       : null;
+  const rentOnRequest = mode === 'both' && !rent && (facts.rentOnRequest === true || notesSayOnRequest);
   const unknown = [
     !mode && 'whether it is for rent or for sale (e.g. "For rent")',
     !type && 'the property type (villa, condo, townhouse or house)',
     !area && 'the area (e.g. "Location: Kata")',
     !price &&
+      !priceOnRequest &&
       (mode === 'both'
         ? 'the sale price (e.g. "Sale price: 14,900,000 THB")'
         : 'the price (e.g. "Rent: 70,000 THB/month" or "Price: 14,900,000 THB")'),
-    mode === 'both' && !rent && 'the monthly rent (e.g. "Rent: 70,000 THB/month")'
+    mode === 'both' && !rent && !rentOnRequest && 'the monthly rent (e.g. "Rent: 70,000 THB/month")'
   ].filter(Boolean);
   if (unknown.length)
     throw new AiError(
@@ -429,8 +447,10 @@ export async function writeListing(
     mode: mode!,
     type: type!,
     area: area!,
-    price: price!,
+    price: price ?? null,
     rent,
+    priceOnRequest,
+    rentOnRequest,
     name: clip(out.name, 80) || 'Untitled property',
     line: clip(out.line, 240),
     /* every figure and range from the notes, even if the AI left one out ("Key details" paragraph) */

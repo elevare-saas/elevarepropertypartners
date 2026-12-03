@@ -6,6 +6,7 @@ import {
   BUYERS,
   CONFIG,
   maxBeds,
+  POA,
   span,
   homeIdFrom,
   homeIdOf,
@@ -54,6 +55,9 @@ export const thb = (v: number) => '฿' + (Math.round(v / 100) * 100).toLocaleSt
 export const big = (v: number) =>
   v >= 1e6 ? '฿' + (v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + 'M' : thb(v);
 export const money = (v: number) => (S.mode === 'buy' ? big(v) : thb(v));
+/* a home's price, "/mo" for rentals; "Price upon request" when there's none yet */
+export const priceOf = (p: Pick<Listing, 'price'>, perMonth: boolean) =>
+  p.price === null ? POA : money(p.price) + (perMonth ? '/mo' : '');
 const areaOf = (k: string) => AREAS.find(a => a.k === k);
 export const P = () => (S.mode === 'rent' && S.who ? PERSONAS[S.who] : null);
 export const vibeOf = () => P() && P()!.vibes.find(v => v[0] === S.vibe);
@@ -99,6 +103,8 @@ export interface Calc {
 }
 export function calc(p: Listing): Calc {
   const m = market(p);
+  /* price upon request: nothing to compare */
+  if (p.price === null) return {known: false, m: m ?? 0, diff: 0, pct: 0};
   if (p.mode === 'rent') {
     const diff = m! - p.price;
     return {known: true, m: m!, diff, pct: Math.round((100 * diff) / m!), lease: diff * S.lease};
@@ -133,7 +139,9 @@ export function score(p: Listing) {
   else s -= 25;
   max += 20;
   const b = budget();
-  if (p.price <= b) s += 20;
+  /* price upon request: not known to be over budget, so it isn't marked down (they ask us for the price) */
+  if (p.price === null) s += 14;
+  else if (p.price <= b) s += 20;
   else if (p.price <= b * 1.12) s += 8;
   else s -= 20;
   if (S.mode === 'buy' && S.own === 'freehold') {
@@ -179,7 +187,8 @@ function fitsWith(p: Listing, o: Override = {}) {
   if (area && area !== 'any' && p.area !== area) return false;
   if (type !== 'any' && p.type !== type) return false;
   if (maxBeds(p) < beds!) return false;
-  return p.price <= b! * 1.1;
+  /* price upon request fits any budget: matched on area, bedrooms, type */
+  return p.price === null || p.price <= b! * 1.1;
 }
 export const pool = (o: Override = {}) => LISTINGS.filter(p => fitsWith(p, o));
 export const total = () => LISTINGS.filter(inSearch).length;
@@ -191,18 +200,20 @@ export function insight() {
     const relaxArea = S.done.has('area') && S.area !== 'any' ? pool({area: 'any'}).length : 0;
     if (relaxArea)
       return `Nothing in ${S.area} fits every answer yet. ${relaxArea} home${relaxArea > 1 ? 's fit' : ' fits'} elsewhere: try “Not sure” on area.`;
-    const cheapest = LISTINGS.filter(p => fitsWith(p, {b: Infinity})).sort((a, b) => a.price - b.price)[0];
+    const cheapest = LISTINGS.filter(p => p.price !== null && fitsWith(p, {b: Infinity})).sort(
+      (a, b) => a.price! - b.price!
+    )[0];
     if (cheapest)
-      return `Nothing fits that budget yet. From ${money(cheapest.price)}${rent ? '/mo' : ''} you’d have options.`;
+      return `Nothing fits that budget yet. From ${money(cheapest.price!)}${rent ? '/mo' : ''} you’d have options.`;
     return 'Nothing fits every answer yet. Loosen one answer and I’ll update instantly.';
   }
   if (S.done.has('budget')) {
-    const over = LISTINGS.filter(p => fitsWith(p, {b: Infinity}) && !now.includes(p)).sort(
-      (a, b) => a.price - b.price
+    const over = LISTINGS.filter(p => p.price !== null && fitsWith(p, {b: Infinity}) && !now.includes(p)).sort(
+      (a, b) => a.price! - b.price!
     )[0];
     if (over) {
-      const extra = over.price - budget();
-      const opens = pool({b: over.price / 1.1 + 1}).length - now.length;
+      const extra = over.price! - budget();
+      const opens = pool({b: over.price! / 1.1 + 1}).length - now.length;
       if (extra > 0 && opens > 0 && extra < budget() * 0.35)
         return `Add ${money(Math.ceil(extra / 1000) * 1000)}${rent ? '/mo' : ''} and ${opens} more home${opens > 1 ? 's' : ''} open up, including ${over.name}.`;
     }
@@ -241,7 +252,8 @@ export function reasons(p: Listing) {
   if (v && v[2].length && v[2].every(m => p.am.includes(m))) r.push(`Fits your style: ${v[1].toLowerCase()}`);
   const hit = [...S.must].filter(m => p.am.includes(m));
   if (hit.length) r.push(`Has ${listify(hit.map(k => AMEN[k].toLowerCase()))}`);
-  if (p.price <= budget())
+  if (p.price === null) r.push('Price upon request: ask us and we’ll send it');
+  else if (p.price <= budget())
     r.push(
       budget() - p.price > 0
         ? `${money(budget() - p.price)}${rent ? '/mo' : ''} under your budget`
@@ -251,14 +263,15 @@ export function reasons(p: Listing) {
   if (p.beds > S.beds) r.push(`A spare bedroom (${p.beds} in total)`);
   if (!rent && c.yield! >= CONFIG.avgYield) r.push(`${(c.yield! * 100).toFixed(1)}% estimated yield, above typical`);
   [...S.must].filter(m => !p.am.includes(m)).forEach(m => miss.push(AMEN[m].toLowerCase()));
-  if (p.price > budget()) miss.push(`${money(p.price - budget())}${rent ? '/mo' : ''} over budget`);
+  if (p.price !== null && p.price > budget()) miss.push(`${money(p.price - budget())}${rent ? '/mo' : ''} over budget`);
   return {r, miss};
 }
 export function sorted() {
   const list = ranked(),
     inPool = new Set(pool().map(p => p.id));
   list.forEach(x => (x.fit = inPool.has(x.p.id)));
-  if (S.sort === 'price') list.sort((a, b) => a.p.price - b.p.price);
+  /* price upon request goes last when sorting by price */
+  if (S.sort === 'price') list.sort((a, b) => (a.p.price ?? Infinity) - (b.p.price ?? Infinity));
   else if (S.sort === 'value') list.sort((a, b) => calc(b.p).pct - calc(a.p).pct);
   else list.sort((a, b) => +b.fit! - +a.fit! || b.s - a.s);
   return list;
@@ -393,24 +406,26 @@ export function refinements() {
     top = list[0]?.p,
     b = budget();
   const add = (id: string, label: string, why: string, fn: () => void) => out.push({id, label, why, fn});
-  if (top && top.price > b) {
+  if (top && top.price !== null && top.price > b) {
+    const topPrice = top.price;
     const cheaper = LISTINGS.filter(
       p =>
         p.mode === S.mode &&
+        p.price !== null &&
         p.price <= b &&
         (S.type === 'any' || p.type === S.type) &&
         maxBeds(p) >= Math.min(S.beds, 2)
-    ).sort((x, y) => x.price - y.price)[0];
+    ).sort((x, y) => x.price! - y.price!)[0];
     if (cheaper && cheaper.area !== S.area)
       add('area', `Look in ${cheaper.area} too`, `similar homes there fit your budget`, () => {
         S.area = 'any';
       });
     add(
       'budget',
-      `Stretch to ${money(Math.ceil(top.price / (rent ? 1000 : 500000)) * (rent ? 1000 : 500000))}`,
+      `Stretch to ${money(Math.ceil(topPrice / (rent ? 1000 : 500000)) * (rent ? 1000 : 500000))}`,
       `opens up ${top.name}`,
       () => {
-        S.budget[S.mode!] = Math.ceil(top.price / (rent ? 1000 : 500000)) * (rent ? 1000 : 500000);
+        S.budget[S.mode!] = Math.ceil(topPrice / (rent ? 1000 : 500000)) * (rent ? 1000 : 500000);
       }
     );
   }
@@ -764,9 +779,9 @@ export function buildMessage() {
     .map(h => {
       const c = calc(h);
       return rent
-        ? `• ${h.name}, ${h.area}: ${thb(h.price)} per month (${S.lease} month${S.lease > 1 ? 's' : ''})`
+        ? `• ${h.name}, ${h.area}: ${h.price === null ? 'price upon request' : `${thb(h.price)} per month`} (${S.lease} month${S.lease > 1 ? 's' : ''})`
         : `• ${[
-            `${h.name}, ${h.area}: ${big(h.price)} asking`,
+            `${h.name}, ${h.area}: ${h.price === null ? 'price upon request' : `${big(h.price)} asking`}`,
             h.baths && `${span(h.baths, h.bathsMax)} bath`,
             h.sqm && `${span(h.sqm, h.sqmMax)} m²`,
             h.own?.toLowerCase(),

@@ -10,7 +10,7 @@ import {useLatest} from '@/hooks/useLatest';
 import {useQuery} from '@/hooks/useQuery';
 import {cx, digits, thb} from '@/lib/format';
 import {errorMessage} from '@/lib/http';
-import {factsFromNotes, refCodeInNotes} from '@/lib/notesFacts';
+import {factsFromNotes, onRequestIn, refCodeInNotes} from '@/lib/notesFacts';
 import {aiDraftsApi, listingsApi} from '@/services/listingsApi';
 import type {AdminListing, AdminMode} from '@/types/admin';
 import {MAX_PHOTOS} from './ListingEditor';
@@ -32,6 +32,9 @@ interface Item {
   price: string;
   /* the monthly rent, when it's for rent and sale (price is then the sale price) */
   rent: string;
+  /* no price yet ("Price upon request"): ticked by hand, or from the notes until then */
+  poa: boolean;
+  poaTyped: boolean;
   /* boxes someone set by hand (the notes no longer change them) */
   typed: ReadonlySet<Key>;
   /* boxes currently filled from the notes */
@@ -60,6 +63,8 @@ const blank = (from?: Item): Item => {
     ...base,
     price: '',
     rent: '',
+    poa: false,
+    poaTyped: false,
     typed: new Set(),
     fromNotes: new Set(),
     base,
@@ -91,6 +96,7 @@ function withNotes(it: Item, notes: string): Item {
       (next as unknown as Record<Key, string>)[k] = k in it.base ? it.base[k as keyof Item['base']] : '';
     }
   }
+  if (!it.poaTyped) next.poa = onRequestIn(notes);
   return {...next, fromNotes};
 }
 /* a box set by hand */
@@ -114,7 +120,7 @@ function missing(it: Item, all: Item[], codes: ReadonlySet<string>) {
   if (it.price.trim() && !Number(digits(it.price))) problems.push('Price: numbers only, e.g. 70000.');
   if (it.mode === 'both' && it.rent.trim() && !Number(digits(it.rent)))
     problems.push('Monthly rent: numbers only, e.g. 70000.');
-  if (!it.notes.trim() && !(it.mode && it.type && it.area && Number(digits(it.price))))
+  if (!it.notes.trim() && !(it.mode && it.type && it.area && (Number(digits(it.price)) || it.poa)))
     problems.push('Write the notes, or fill in rent/sale, type, area and price.');
   const ref = refOf(it);
   if (ref && !REF_CODE.test(ref)) problems.push('Ref code: letters, numbers, dots or dashes only.');
@@ -197,6 +203,9 @@ export default function AiDraftsSheet({
           area: it.area || undefined,
           price: Number(digits(it.price)) || undefined,
           rent: it.mode === 'both' ? Number(digits(it.rent)) || undefined : undefined,
+          /* ticked: whichever price is still missing is "upon request" */
+          priceOnRequest: it.poa && !Number(digits(it.price)),
+          rentOnRequest: it.poa && it.mode === 'both' && !Number(digits(it.rent)),
           notes: it.notes.trim(),
           refCode: refOf(it),
           photos: urls
@@ -432,9 +441,27 @@ export default function AiDraftsSheet({
                           inputMode="numeric"
                           value={it.price}
                           onChange={e => patch(it.key, byHand(it, 'price', e.target.value))}
-                          placeholder="From notes"
+                          placeholder={it.poa ? 'Upon request' : 'From notes'}
                           aria-label="Price"
                         />
+                        <span className="flex items-center gap-[6px] text-[12.5px] text-muted">
+                          <input
+                            type="checkbox"
+                            checked={it.poa}
+                            onChange={e => patch(it.key, {poa: e.target.checked, poaTyped: true})}
+                            className="w-[15px] h-[15px] accent-[#E05CB5] cursor-pointer"
+                            aria-label="Price upon request"
+                          />
+                          <span
+                            className="cursor-pointer"
+                            onClick={e => {
+                              e.preventDefault();
+                              patch(it.key, {poa: !it.poa, poaTyped: true});
+                            }}
+                          >
+                            Price upon request{it.poa && !it.poaTyped ? ' (from your notes)' : ''}
+                          </span>
+                        </span>
                       </Field>
                       {it.mode === 'both' && (
                         <Field

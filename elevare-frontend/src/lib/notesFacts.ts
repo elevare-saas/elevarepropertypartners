@@ -126,6 +126,12 @@ function monthlyIn(notes: string) {
   return undefined;
 }
 
+/* the notes say there's no price yet: "Price upon request", "POA" (capitals only: "Poa beach" is a place), "TBA"…
+   (same rule as the server, backend/src/lib/aiWriter.ts ON_REQUEST) */
+const ON_REQUEST_WORDS =
+  /price\s*(?:is\s*)?(?:available\s*)?(?:upon|on|by)\s*request|\bprice\s*(?:is\s*)?(?:TBA|TBC|TBD|to be (?:announced|confirmed|advised))|(?:contact|ask|enquire|inquire)\s+(?:us\s+|agent\s+)?for\s+(?:the\s+)?(?:price|pricing)|rent\s*(?:upon|on)\s*request/i;
+export const onRequestIn = (notes: string) => ON_REQUEST_WORDS.test(notes) || /\bP\.?O\.?A\b\.?/.test(notes);
+
 export function factsFromNotes(notes: string): NotesFacts {
   const mode = modeIn(notes);
   const base = {mode, type: typeIn(notes), area: areaIn(notes)};

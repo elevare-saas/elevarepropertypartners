@@ -205,7 +205,21 @@ export function specLines(s: Specs) {
   ].filter((x): x is string => !!x);
 }
 
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve'
+];
 /* the figures of a spec that the description leaves out (numbers compared without commas) */
 function missingFrom(description: string, s: Specs): SpecKey[] {
   const plain = description.replace(/(\d),(\d{3})/g, '$1$2');

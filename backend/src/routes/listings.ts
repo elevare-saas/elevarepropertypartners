@@ -75,7 +75,8 @@ const toListing = (r: Row) => ({
 export const RENT_SUFFIX = ':rent';
 export function publicHomes(r: Row) {
   const l = toListing(r);
-  if (r.mode !== 'both' || r.rent == null) return [{...l, mode: r.mode === 'both' ? ('buy' as const) : r.mode}];
+  if (r.mode !== 'both') return [{...l, mode: r.mode}];
+  /* (a null price or rent = upon request: that copy says so on the website) */
   const {own: _own, rent: _rent, ...rest} = l;
   return [
     {...l, mode: 'buy' as const, also: {mode: 'rent' as const, price: r.rent}},
@@ -92,6 +93,8 @@ export function publicHomes(r: Row) {
 /* the reference code and AI notes are internal: admin responses only */
 export const toAdmin = (r: Row) => ({
   ...toListing(r),
+  priceOnRequest: r.price == null,
+  rentOnRequest: r.mode === 'both' && r.rent == null,
   description: r.description,
   photos: r.photos,
   refCode: r.refCode,
@@ -170,8 +173,10 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
       .replace(/\r\n?/g, '\n')
       .trim();
   if (description.length > MAX_DESCRIPTION) e.push(`Full description: up to ${MAX_DESCRIPTION} characters.`);
+  /* price upon request: no price yet, staff ticked it (a price left empty by mistake is still refused) */
+  const priceOnRequest = b.priceOnRequest === true;
   const beds = int(b.beds),
-    price = int(b.price),
+    price: number | null = priceOnRequest ? null : int(b.price),
     hue = b.hue == null ? 260 : int(b.hue);
   if (mode !== 'rent' && mode !== 'buy' && mode !== 'both') e.push('Choose rent, sale, or rent and sale.');
   if (!name) e.push('Listing title is required.');
@@ -202,8 +207,10 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
     .toUpperCase();
   if (refCode && !/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(refCode))
     e.push('Reference code: letters, numbers, dots or dashes only (up to 30), e.g. ELV-001.');
-  if (!Number.isSafeInteger(price) || price <= 0)
-    e.push(mode === 'rent' ? 'Monthly rent is required.' : 'Sale price is required.');
+  if (!priceOnRequest && (!Number.isSafeInteger(price) || price! <= 0))
+    e.push(
+      (mode === 'rent' ? 'Monthly rent is required' : 'Sale price is required') + ' (or tick “Price upon request”).'
+    );
   const am = Array.isArray(b.am) ? [...new Set(b.am.filter((a): a is string => AMENITIES.includes(a as string)))] : [];
   const ex = Array.isArray(b.ex)
     ? b.ex
@@ -220,7 +227,8 @@ export function validate(b: Record<string, unknown>, areas: readonly string[]) {
     if (b.rent !== undefined && b.rent !== null && b.rent !== '') {
       rent = int(b.rent);
       if (!Number.isSafeInteger(rent) || rent <= 0) e.push('Monthly rent must be a whole number above 0.');
-    } else if (mode === 'both') e.push('Monthly rent is required for a property for rent and sale.');
+    } else if (mode === 'both' && b.rentOnRequest !== true)
+      e.push('Monthly rent is required for a property for rent and sale (or tick “Rent upon request”).');
   }
   /* the gallery, cover first; an older client may still send just `photo` */
   const sent = Array.isArray(b.photos) ? b.photos : b.photo ? [b.photo] : [];

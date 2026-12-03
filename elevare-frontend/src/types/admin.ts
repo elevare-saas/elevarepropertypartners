@@ -41,6 +41,9 @@ export interface AdminUser {
 export type AdminMode = Mode | 'both';
 export interface AdminListing extends Omit<Listing, 'mode'> {
   mode: AdminMode;
+  /* no price yet: shown as "Price upon request" (for "both": the sale price / the monthly rent) */
+  priceOnRequest: boolean;
+  rentOnRequest: boolean;
   /* full description ('' when none) */
   description: string;
   /* private reference code, e.g. ELV-001: dashboard only, never on the website */
@@ -81,7 +84,10 @@ export interface ListingInput {
   livingMax: number | null;
   landMax: number | null;
   refCode: string;
-  price: number;
+  /* null with priceOnRequest */
+  price: number | null;
+  priceOnRequest?: boolean;
+  rentOnRequest?: boolean;
   own?: string | null;
   rent?: number | null;
   am: string[];
@@ -125,6 +131,9 @@ export interface AiDraftInput {
   price?: number;
   /* the monthly rent of a property for rent and sale (price is then the sale price) */
   rent?: number;
+  /* ticked: no price yet (the notes can say so too: "Price upon request", "POA") */
+  priceOnRequest?: boolean;
+  rentOnRequest?: boolean;
   notes: string;
   /* '' → the next ELV-### code */
   refCode: string;

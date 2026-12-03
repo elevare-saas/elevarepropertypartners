@@ -294,9 +294,9 @@ Tip: set it to “Hidden” or “Draft” instead if it may come back.`)
                     {p.sqm ? ` · ${span(p.sqm, p.sqmMax)} m²` : ''}
                     {p.land ? ` · land ${span(p.land, p.landMax)} m²` : ''} ·{' '}
                     <span className="font-mono text-ink">
-                      {thb(p.price)}
-                      {p.mode === 'rent' ? '/mo' : ''}
-                      {p.mode === 'both' && p.rent ? ` · ${thb(p.rent)}/mo` : ''}
+                      {p.price === null ? 'Price upon request' : thb(p.price)}
+                      {p.mode === 'rent' && p.price !== null ? '/mo' : ''}
+                      {p.mode === 'both' ? ` · ${p.rent ? `${thb(p.rent)}/mo` : 'rent upon request'}` : ''}
                     </span>
                   </div>
                   <div className="text-[12px] text-faint truncate">

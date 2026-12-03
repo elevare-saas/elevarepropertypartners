@@ -1,4 +1,4 @@
-import {insight, money, pool, ranked, total} from '@/concierge/engine';
+import {insight, pool, priceOf, ranked, total} from '@/concierge/engine';
 import {S, cur, useStore} from '@/concierge/store';
 import {jumpToMatches, preview, togglePeek} from '@/concierge/actions';
 import {Art, eyebrow, ghostClass, hint, num} from './ui';
@@ -64,8 +64,7 @@ export default function LivePanel() {
                 <span>
                   <b className="block text-[13px] whitespace-nowrap overflow-hidden text-ellipsis">{x.p.name}</b>
                   <small className="text-muted text-[12px]">
-                    {x.p.area} · <span className={num}>{money(x.p.price)}</span>
-                    {rent ? '/mo' : ''}
+                    {x.p.area} · <span className={num}>{priceOf(x.p, rent)}</span>
                   </small>
                 </span>
                 <span className="text-[12px] font-bold text-pink">{x.s}%</span>

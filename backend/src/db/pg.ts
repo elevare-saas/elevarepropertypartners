@@ -33,7 +33,8 @@ export interface ListingRow {
   livingMax: number | null;
   landMax: number | null;
   refCode: string | null; // private reference code, e.g. "ELV-001": admin only, never sent to the website
-  price: number;
+  /* null = price upon request (staff ticked it): the sale price for "buy"/"both", the monthly rent for "rent" */
+  price: number | null;
   own: string | null;
   rent: number | null;
   am: string[];
@@ -290,6 +291,8 @@ begin
     alter table listings add constraint listings_draft_hidden check (not (draft and published));
   end if;
 end $$;
+-- price upon request: no price yet, the property is still posted (null price; for "both" a null rent = rent upon request)
+alter table listings alter column price drop not null;
 -- a property can be for rent, for sale, or both ("both": price = sale price, rent = asking monthly rent)
 do $$
 begin
