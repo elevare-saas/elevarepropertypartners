@@ -1,5 +1,6 @@
 /* Google Analytics 4 (VITE_GA_MEASUREMENT_ID) with Consent Mode v2.
-   - Analytics cookies stay off until the visitor accepts (PDPA / GDPR); before that GA only gets cookieless pings.
+   - Nothing goes to Google until the visitor accepts (PDPA / GDPR): gtag.js is only downloaded after "Accept"
+     (now or on an earlier visit), and events from before that are dropped. IP anonymisation is on.
    - Leads: every "elevare:lead" event becomes GA4's recommended `generate_lead` (a key event to mark in GA4).
    - Contact clicks (WhatsApp, phone, SMS, email) become `contact`.
    - Never sends names, messages or contact details: Google's terms forbid personal data. */
@@ -32,17 +33,46 @@ function gtag(..._args: unknown[]) {
   window.dataLayer.push(arguments);
 }
 
+let started = false;
+/* the visitor's choice for this page (storage can be blocked, so not only localStorage) */
+let consent: Consent | null = null;
+const granted = () => (consent ?? storedConsent()) === 'granted';
+
 export function track(event: string, params: Record<string, unknown> = {}) {
-  if (GA_ID) gtag('event', event, params);
+  if (GA_ID && started && granted()) gtag('event', event, params);
 }
 
-export function setConsent(consent: Consent) {
+export function setConsent(choice: Consent) {
+  consent = choice;
   try {
-    localStorage.setItem(CONSENT_KEY, consent);
+    localStorage.setItem(CONSENT_KEY, choice);
   } catch {
     /* storage blocked: applies to this page only */
   }
-  if (GA_ID) gtag('consent', 'update', {analytics_storage: consent});
+  if (!GA_ID || !started) return;
+  gtag('consent', 'update', {analytics_storage: choice});
+  if (choice === 'granted') loadGtag();
+  else clearGaCookies();
+}
+
+/* the gtag.js script, once and only with consent */
+let loaded = false;
+function loadGtag() {
+  if (loaded) return;
+  loaded = true;
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`;
+  document.head.appendChild(s);
+}
+
+/* declining later: remove the _ga cookies GA set (on this host and its parent domain) */
+function clearGaCookies() {
+  const host = location.hostname;
+  const domains = ['', host, '.' + host.replace(/^www\./, '')];
+  for (const name of document.cookie.split(';').map(c => c.split('=')[0].trim()))
+    if (name === '_ga' || name.startsWith('_ga_'))
+      for (const d of domains) document.cookie = `${name}=; Max-Age=0; path=/${d ? '; domain=' + d : ''}`;
 }
 
 interface LeadDetail {
@@ -54,14 +84,13 @@ interface LeadDetail {
   price_thb?: number;
 }
 
-let started = false;
 /* public pages only (the admin area is never tracked) */
 export function initAnalytics() {
   if (started || !GA_ID) return;
   started = true;
   window.gtag = gtag;
   gtag('consent', 'default', {
-    analytics_storage: storedConsent() === 'granted' ? 'granted' : 'denied',
+    analytics_storage: granted() ? 'granted' : 'denied',
     ad_storage: 'denied',
     ad_user_data: 'denied',
     ad_personalization: 'denied',
@@ -69,11 +98,7 @@ export function initAnalytics() {
   });
   gtag('js', new Date());
   gtag('config', GA_ID, {anonymize_ip: true});
-
-  const s = document.createElement('script');
-  s.async = true;
-  s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`;
-  document.head.appendChild(s);
+  if (granted()) loadGtag();
 
   window.addEventListener('elevare:lead', e => {
     const d = ((e as CustomEvent).detail ?? {}) as LeadDetail;

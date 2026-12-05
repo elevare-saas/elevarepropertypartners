@@ -21,9 +21,9 @@ export function Toaster({toasts, onDismiss}: {toasts: Toast[]; onDismiss: (id: n
 function ToastItem({toast, onDismiss}: {toast: Toast; onDismiss: (id: number) => void}) {
   useEffect(() => {
     if (toast.persist) return;
-    const timer = setTimeout(() => onDismiss(toast.id), AUTO_CLOSE_MS);
+    const timer = setTimeout(() => onDismiss(toast.id), toast.durationMs ?? AUTO_CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [toast.id, toast.persist, onDismiss]);
+  }, [toast.id, toast.persist, toast.durationMs, onDismiss]);
 
   return (
     <div

@@ -18,8 +18,8 @@ const tempPassword = () => {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
   return Array.from(crypto.getRandomValues(new Uint8Array(14)), x => alphabet[x % alphabet.length]).join('');
 };
-/* stays until closed so it can be copied */
-const SHARE = {persist: true};
+/* a temporary password: on screen for 2 minutes so it can be copied (✕ closes it sooner), never logged */
+const SHARE = {durationMs: 120_000};
 
 export default function EmployeesPanel() {
   const me = useCurrentUser();

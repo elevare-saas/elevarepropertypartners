@@ -87,7 +87,7 @@ export const DEFAULTS: Settings = {
     typeRent: {villa: 1, condo: 0.55, townhouse: 0.7, house: 0.8},
     sqmBase: {villa: 75000, condo: 110000, townhouse: 55000, house: 60000},
     avgYield: 0.055,
-    note: 'Indicative Phuket market figures, Oct 2026. Replace with your own comparables.'
+    note: 'Indicative Phuket market figures, Oct 2026.'
   },
   contact: {
     whatsapp: '447745334883',

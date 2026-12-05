@@ -1,5 +1,5 @@
 /* environment variables, checked once at start-up; all problems are reported together (see .env.example) */
-import {existsSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -80,6 +80,24 @@ function databaseUrl() {
   return v;
 }
 
+/* DATABASE_CA_CERT (PEM text; \n escapes allowed, as one-line env settings need) or DATABASE_CA_CERT_FILE (a path) */
+function databaseCaCert() {
+  const text = raw('DATABASE_CA_CERT').replace(/\\n/g, '\n');
+  const file = raw('DATABASE_CA_CERT_FILE');
+  let pem = text;
+  if (!pem && file) {
+    try {
+      pem = readFileSync(resolve(file), 'utf8');
+    } catch (e) {
+      problems.push(`DATABASE_CA_CERT_FILE can't be read (${file}): ${(e as Error).message}`);
+      return '';
+    }
+  }
+  if (pem && !pem.includes('-----BEGIN CERTIFICATE-----'))
+    problems.push('DATABASE_CA_CERT / DATABASE_CA_CERT_FILE must be a PEM certificate (-----BEGIN CERTIFICATE-----).');
+  return pem;
+}
+
 const list = (name: string) =>
   raw(name)
     .split(',')
@@ -87,7 +105,10 @@ const list = (name: string) =>
     .filter(Boolean);
 
 const nodeEnv = str('NODE_ENV', 'development');
-const isProd = nodeEnv === 'production';
+/* Vercel sets NODE_ENV=production at runtime anyway; checking VERCEL too means a deployment can never fall back to the
+   development session secret or non-Secure cookies, whatever NODE_ENV says */
+const onVercel = !!process.env.VERCEL;
+const isProd = nodeEnv === 'production' || onVercel;
 
 /* ---- website / CORS ---- */
 const frontendUrl = str('FRONTEND_URL', 'http://localhost:3000').replace(/\/+$/, '');
@@ -135,15 +156,19 @@ export const env = {
   nodeEnv,
   isProd,
   port: int('PORT', 4000, 1),
-  /* Express "trust proxy": loopback, a number of hops, or true behind a cloud load balancer */
-  trustProxy: str('TRUST_PROXY', 'loopback'),
+  /* Express "trust proxy": loopback, a number of hops, or true behind a cloud load balancer. On Vercel only Vercel's
+     edge reaches the function and it sets X-Forwarded-For to the visitor's address, so trust it (else every visitor
+     shares one rate-limit key) */
+  trustProxy: str('TRUST_PROXY', onVercel ? 'true' : 'loopback'),
   logLevel: oneOf('LOG_LEVEL', ['error', 'warn', 'info', 'debug'] as const, isProd ? 'info' : 'debug'),
 
   /* Postgres (Supabase): the transaction pooler address, postgresql://postgres.<ref>:<password>@…pooler.supabase.com:6543/postgres */
   db: {
     url: databaseUrl(),
     /* small on serverless: each warm function instance keeps its own pool */
-    poolMax: int('DATABASE_POOL_MAX', process.env.VERCEL ? 3 : 10, 1)
+    poolMax: int('DATABASE_POOL_MAX', onVercel ? 3 : 10, 1),
+    /* optional: verify Supabase's certificate (Project Settings → Database → SSL certificate) instead of only encrypting */
+    caCert: databaseCaCert()
   },
 
   frontendUrl,
@@ -158,7 +183,9 @@ export const env = {
   /* Claude writes property drafts from photos + notes (AI listings page). Empty key: that page says it isn't set up */
   ai: {
     apiKey: raw('ANTHROPIC_API_KEY'),
-    model: str('AI_MODEL', 'claude-opus-5-5')
+    model: str('AI_MODEL', 'claude-opus-5-5'),
+    /* drafts each staff member may start per hour: every one is a paid API call */
+    draftsPerHour: int('AI_DRAFTS_PER_HOUR', 30, 1)
   },
 
   leadWebhook: {
@@ -190,8 +217,11 @@ export const env = {
   limits: {
     jsonBody: str('JSON_BODY_LIMIT', '200kb'),
     uploadDir: resolve(str('UPLOAD_DIR', 'uploads')),
-    uploadMaxMb: int('UPLOAD_MAX_MB', 8, 1),
+    /* Vercel refuses request bodies over ~4.5 MB before the app sees them: 4 there keeps the app's own clear message */
+    uploadMaxMb: int('UPLOAD_MAX_MB', onVercel ? 4 : 8, 1),
     loginMaxAttempts: int('LOGIN_MAX_ATTEMPTS', 8, 1),
+    /* failed sign-ins from one IP across every email, same window: stops guessing one password on many accounts */
+    loginMaxAttemptsPerIp: int('LOGIN_MAX_ATTEMPTS_PER_IP', 30, 1),
     loginWindowMinutes: int('LOGIN_WINDOW_MINUTES', 15, 1),
     leadsPerHourPerIp: int('LEADS_PER_HOUR_PER_IP', 20, 1)
   },
@@ -199,7 +229,11 @@ export const env = {
   admin: {
     email: str('ADMIN_EMAIL', 'admin@elevarepropertypartners.com').toLowerCase(),
     password: raw('ADMIN_PASSWORD')
-  }
+  },
+
+  /* the 19 sample listings on an empty database: on by default only in development, so a live site never starts
+     with made-up homes published */
+  seedDemoListings: bool('SEED_DEMO_LISTINGS', !isProd)
 };
 
 if (env.mail.enabled && !env.mail.from) problems.push('MAIL_FROM is required when SMTP_HOST is set.');

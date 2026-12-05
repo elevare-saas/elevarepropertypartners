@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Alert, Badge, Btn, Card, Input, Select} from '@/components/admin/kit';
 import {AREAS, span, TYPES} from '@/concierge/data';
 import PropertyImage from '@/components/site/PropertyImage';
-import {useCanAccess} from '@/hooks/useAuth';
+import {useCanAccess, useCurrentUser} from '@/hooks/useAuth';
 import {useToast} from '@/hooks/useToast';
 import {cx, thb, when} from '@/lib/format';
 import {statusOf, type AdminListing, type ListingStatus} from '@/types/admin';
@@ -14,6 +14,8 @@ import ListingEditor, {nextRefCode} from './ListingEditor';
 export default function PropertiesPanel() {
   /* page access means full access (the CEO grants pages, not separate read-only rights) */
   const editable = useCanAccess('properties');
+  /* "Delete all properties" is for Super Admins only (the server enforces it) */
+  const canDeleteAll = useCurrentUser().superAdmin;
   const toast = useToast();
   const {
     listings: rows,
@@ -56,7 +58,7 @@ export default function PropertiesPanel() {
     const typed = prompt(
       [
         `Delete ALL ${n} properties permanently? This cannot be undone.`,
-        'Until you add new ones, the website shows its built-in sample homes.',
+        'The website will show no homes until you add and publish new ones.',
         'Type DELETE to confirm.'
       ].join('\n\n')
     );
@@ -222,9 +224,11 @@ Tip: set it to “Hidden” or “Draft” instead if it may come back.`)
               </Btn>
             </>
           )}
-          <Btn size="sm" kind="danger" className="ml-auto" disabled={busy} onClick={() => void deleteAll()}>
-            Delete all properties
-          </Btn>
+          {canDeleteAll && (
+            <Btn size="sm" kind="danger" className="ml-auto" disabled={busy} onClick={() => void deleteAll()}>
+              Delete all properties
+            </Btn>
+          )}
         </Card>
       )}
 

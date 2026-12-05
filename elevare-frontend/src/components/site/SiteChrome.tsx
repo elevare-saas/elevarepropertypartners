@@ -1,4 +1,4 @@
-/* header, footer and cookie banner for the standalone public pages (properties, 404) */
+/* header, footer and cookie banner for the standalone public pages (404, privacy); the home page has its own header */
 import {useEffect, useState, type ReactNode} from 'react';
 import mark from '@/assets/elevare-mark.png';
 import {CONFIG} from '@/concierge/data';
@@ -111,6 +111,9 @@ export function SiteFooter() {
           <a href={'mailto:' + CONFIG.email} className={footLink}>
             {CONFIG.email}
           </a>
+          <a href="/privacy" className={footLink}>
+            Privacy & photo credits
+          </a>
           {GA_ID && (
             <button
               type="button"
@@ -171,7 +174,8 @@ export function ScrollTopButton() {
   );
 }
 
-/* only shown when analytics is configured and the visitor hasn't chosen yet ("Cookie settings" reopens it) */
+/* on every public page (never the admin area): only shown when analytics is configured and the visitor hasn't
+   chosen yet; the footer's "Cookie settings" reopens it */
 export function ConsentBanner() {
   const [open, setOpen] = useState(() => !!GA_ID && storedConsent() === null);
   useOnEvent('elevare:consent', () => setOpen(true));
@@ -188,7 +192,10 @@ export function ConsentBanner() {
     >
       <p className="m-0 text-muted">
         We use analytics cookies to understand which homes and pages help people most. No advertising, and nothing is
-        shared for marketing.
+        shared for marketing.{' '}
+        <a href="/privacy" className="text-ink underline">
+          Privacy policy
+        </a>
       </p>
       <div className="flex gap-[8px] justify-end">
         <ConsentButton onClick={() => choose('denied')}>Decline</ConsentButton>

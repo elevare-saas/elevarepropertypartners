@@ -1,5 +1,5 @@
 /* Search visibility.
-   GET /sitemap.xml   home, property index pages and every published property (from MongoDB)
+   GET /sitemap.xml   home, every published property (from the database) and the privacy page
    With FRONTEND_DIST set, the built website is served from here and each page's HTML carries its own title,
    description, canonical, hreflang, Open Graph, region tags, JSON-LD and a crawlable text version, so search engines
    and link previews see real content without running JavaScript. Keep in sync with elevare-frontend/src/lib/seo.ts. */
@@ -59,7 +59,11 @@ seoRouter.get('/sitemap.xml', async (_req, res) => {
     `<xhtml:link rel="alternate" hreflang="en-TH" href="${esc(abs(path))}"/>` +
     `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(abs(path))}"/>` +
     `<priority>${priority}</priority></url>`;
-  const body = [url('/', latest, '1.0'), ...rows.map(r => url(listingPath(r), r.updatedAt))].join('');
+  const body = [
+    url('/', latest, '1.0'),
+    ...rows.map(r => url(listingPath(r), r.updatedAt)),
+    url('/privacy', undefined, '0.2')
+  ].join('');
   res
     .type('application/xml')
     .set('Cache-Control', 'public, max-age=900')
@@ -144,6 +148,15 @@ async function pageFor(path: string): Promise<Page | null> {
   if (path === '/') return null; /* index.html already carries the home page's tags */
   if (/^\/admin([-_/]|$)/i.test(path))
     return {status: 200, title: `Admin · ${BRAND}`, description: '', path, noindex: true};
+  /* the privacy policy and photo credits (elevare-frontend/src/pages/privacy/PrivacyPage.tsx) */
+  if (path === '/privacy')
+    return {
+      status: 200,
+      title: `Privacy policy and photo credits | ${BRAND}`,
+      description:
+        'What Elevare Property Partners collects when you use this website, why, who else is involved, and how to ask us to delete it. Plus credits for the photos we use.',
+      path
+    };
 
   const id = idFromPath(path);
   const l = id ? await one<ListingRow>(`select ${LISTING_COLS} from listings where id = $1 and published`, [id]) : null;

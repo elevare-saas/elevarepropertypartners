@@ -58,15 +58,16 @@ export interface Listing {
 }
 
 /* The values below marked "from the database" are filled by loadSettings() (src/lib/siteSettings.ts) before any page
-   renders: they're edited in the dashboard (Website settings), not here. */
+   renders: they're edited in the dashboard (Website settings), not here. The contact details start as the backend's
+   defaults (backend/src/lib/settings.ts → DEFAULTS.contact), so WhatsApp and email still work if the settings can't load. */
 export const CONFIG = {
   brand: 'Elevare',
   leadEndpoint: apiUrl('/api/leads'), // leads are POSTed here as JSON; "" disables
-  /* from the database: */
-  whatsapp: '', // digits only, international format, e.g. "66812345678"
-  email: '',
-  location: '',
-  replyWindow: '',
+  /* from the database (built-in fallback until then): */
+  whatsapp: '447745334883', // digits only, international format
+  email: 'hello@elevarepropertypartners.com',
+  location: 'Phuket, Thailand',
+  replyWindow: 'between 9:00 and 21:00 Phuket time',
   avgYield: 0,
   marketNote: ''
 };

@@ -71,8 +71,9 @@ export const pool = new pg.Pool({
   max: env.db.poolMax,
   connectionTimeoutMillis: 10_000,
   idleTimeoutMillis: 20_000,
-  /* Supabase requires TLS; its certificate chain isn't in Node's default store */
-  ssl: local ? undefined : {rejectUnauthorized: false},
+  /* Supabase requires TLS; its certificate chain isn't in Node's default store, so the certificate is only verified
+     when its CA is given (DATABASE_CA_CERT / DATABASE_CA_CERT_FILE) */
+  ssl: local ? undefined : env.db.caCert ? {ca: env.db.caCert, rejectUnauthorized: true} : {rejectUnauthorized: false},
   application_name: 'elevare-api'
 });
 pool.on('error', e => log.warn(`Postgres connection dropped: ${e.message}`));
@@ -142,6 +143,24 @@ export async function pingDb(): Promise<'up' | 'down'> {
   }
 }
 export const closeDb = () => pool.end();
+
+/* fixed-window rate-limit counters (lib/rateLimit.ts), shared by every server and serverless instance.
+   Also run on its own by the limiter if the table is missing (a deploy that hasn't run db:migrate yet). */
+export const RATE_LIMITS_SCHEMA = `
+create table if not exists rate_limits (
+  key text primary key,
+  count integer not null,
+  reset_at timestamptz not null
+);
+create index if not exists rate_limits_reset_at on rate_limits (reset_at);
+alter table rate_limits enable row level security;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on rate_limits from anon, authenticated;
+  end if;
+end $$;
+`;
 
 /* idempotent: safe to run on every deploy. RLS is on with no policies, so Supabase's public API (anon / authenticated
    keys) can't read or change anything; this backend connects as the table owner, which RLS doesn't restrict. */
@@ -320,7 +339,7 @@ create table if not exists app_meta (
   key text primary key,
   value text not null
 );
-
+${RATE_LIMITS_SCHEMA}
 alter table admins enable row level security;
 alter table roles enable row level security;
 alter table admin_roles enable row level security;

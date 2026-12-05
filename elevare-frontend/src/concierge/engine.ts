@@ -827,10 +827,15 @@ declare global {
     dataLayer?: unknown[];
   }
 }
+/* "listing ids|channel" already recorded on this page: pressing WhatsApp or Copy again doesn't add another lead */
+const recorded = new Set<string>();
 export function lead(channel: string, message: string) {
   const hs = homes(),
     p = hs[0],
     c = calc(p);
+  const once = hs.map(homeIdOf).join(',') + '|' + channel;
+  if (recorded.has(once)) return;
+  recorded.add(once);
   const payload = {
     event: 'elevare_lead',
     channel,
@@ -859,7 +864,8 @@ export function lead(channel: string, message: string) {
     viewing: S.view,
     day: iso(addDays(today, S.day)),
     time: S.time,
-    name: S.name,
+    /* only when the visitor gave one */
+    name: S.name.trim() || undefined,
     message,
     ts: new Date().toISOString()
   };

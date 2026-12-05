@@ -10,9 +10,9 @@ export function ToastProvider({children}: {children: ReactNode}) {
 
   const dismiss = useCallback((id: number) => setToasts(ts => ts.filter(t => t.id !== id)), []);
 
-  const show = useCallback((text: string, {kind = 'info', persist = false}: ToastOptions = {}) => {
+  const show = useCallback((text: string, {kind = 'info', persist = false, durationMs}: ToastOptions = {}) => {
     const id = nextId.current++;
-    setToasts(ts => [...ts, {id, text, kind, persist}].slice(-MAX_VISIBLE));
+    setToasts(ts => [...ts, {id, text, kind, persist, durationMs}].slice(-MAX_VISIBLE));
     return id;
   }, []);
 

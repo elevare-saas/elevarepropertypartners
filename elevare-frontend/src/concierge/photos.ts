@@ -14,7 +14,8 @@ export interface Photo {
   license: string;
   page: string;
 }
-const CREDITS = Object.values(data as Record<string, Photo>);
+/* shown on /privacy#credits (pages/privacy/PrivacyPage.tsx) for the bundled photos the published homes use */
+export const CREDITS = Object.values(data as Record<string, Photo>);
 
 export type Img = Pick<Photo, 'src' | 'w' | 'h'>;
 

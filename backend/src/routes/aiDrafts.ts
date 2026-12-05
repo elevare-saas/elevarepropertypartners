@@ -3,6 +3,8 @@
    The request carries only the photo addresses: the server loads the photos for the AI itself, because the host caps
    a request at ~4.4 MB and eight photos easily pass that. The dashboard sends several properties one after another. */
 import {Router} from 'express';
+import {getDeadline} from '@vercel/functions';
+import {env} from '../config/env.js';
 import {one} from '../db/pg.js';
 import {requirePage} from '../middleware/auth.js';
 import {log} from '../lib/logger.js';
@@ -10,17 +12,27 @@ import {AiError, aiEnabled, writeListing, type AiImage} from '../lib/aiWriter.js
 import {insertListing, MAX_PHOTOS, refTaken, toAdmin, TYPES, validate} from './listings.js';
 import {getAreas} from '../lib/settings.js';
 import {isValidPhoto, readPhoto} from '../lib/photoStore.js';
+import {aiDraftLimiter} from '../lib/rateLimit.js';
 
 export const MAX_AI_IMAGES = 8;
 /* Claude accepts images up to 5 MB each (base64 adds a third): a bigger photo is left out, the others still go */
 const MAX_IMAGE_BYTES = 3_700_000;
 const MAX_NOTES = 5000;
 const REF_CODE = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
+/* the whole request (loading photos + the AI) must end well inside the host's limit (Vercel: maxDuration 120 s),
+   leaving time to save the draft and answer */
+const AI_BUDGET_MS = 100_000;
 
 export const aiDrafts = Router();
 
 aiDrafts.get('/status', requirePage('properties'), (_req, res) => {
-  res.json({enabled: aiEnabled(), maxImages: MAX_AI_IMAGES, maxPhotos: MAX_PHOTOS});
+  /* maxUploadMb: the largest photo the upload accepts (4 on Vercel), so the dashboard can shrink bigger ones first */
+  res.json({
+    enabled: aiEnabled(),
+    maxImages: MAX_AI_IMAGES,
+    maxPhotos: MAX_PHOTOS,
+    maxUploadMb: env.limits.uploadMaxMb
+  });
 });
 
 const nextRef = async () =>
@@ -38,6 +50,9 @@ const takenMessage = (code: string, name?: string) =>
   `Reference code ${code} is already used${name ? ` by “${name}”` : ''}. Change it, or leave it empty for the next ELV code.`;
 
 aiDrafts.post('/', requirePage('properties'), async (req, res) => {
+  /* Vercel may also say when this invocation ends (a cold start already used some of it): keep 15 s from that */
+  const hostEnd = getDeadline()?.getTime();
+  const deadline = Math.min(Date.now() + AI_BUDGET_MS, hostEnd ? hostEnd - 15_000 : Infinity);
   if (!aiEnabled())
     return res
       .status(503)
@@ -83,6 +98,11 @@ aiDrafts.post('/', requirePage('properties'), async (req, res) => {
     const owner = await refOwner(refCode);
     if (owner) return res.status(409).json({error: takenMessage(refCode, owner.name)});
   }
+  /* counted only for a request that reaches the AI */
+  if (!(await aiDraftLimiter.take(req.user!.id)))
+    return res.status(429).json({
+      error: `You've reached ${env.ai.draftsPerHour} AI drafts this hour. Please try again later, or add the property by hand.`
+    });
 
   const images: AiImage[] = (await Promise.all(photos.slice(0, MAX_AI_IMAGES).map(readPhoto)))
     .filter(p => !!p && p.data.length <= MAX_IMAGE_BYTES)
@@ -92,7 +112,12 @@ aiDrafts.post('/', requirePage('properties'), async (req, res) => {
 
   let ai;
   try {
-    ai = await writeListing({mode, type, area, price, rent, priceOnRequest, rentOnRequest, notes}, images, areas);
+    ai = await writeListing(
+      {mode, type, area, price, rent, priceOnRequest, rentOnRequest, notes},
+      images,
+      areas,
+      deadline
+    );
   } catch (e) {
     if (e instanceof AiError) return res.status(e.status).json({error: e.message});
     log.warn(`AI draft failed: ${(e as Error).message}`);

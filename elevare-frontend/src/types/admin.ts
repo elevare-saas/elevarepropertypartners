@@ -140,3 +140,31 @@ export interface AiDraftInput {
   /* uploaded photo URLs, cover first (the server loads the first few for the AI) */
   photos: string[];
 }
+
+/* a website enquiry (backend/src/routes/leads.ts → toLead): the fields the website sent, plus status and dates */
+export type LeadStatus = 'new' | 'contacted' | 'closed';
+export interface Lead {
+  _id: string;
+  status: LeadStatus;
+  receivedAt: string;
+  updatedAt?: string;
+  updatedBy?: string | null;
+  /* "whatsapp" | "copy" */
+  channel?: string;
+  /* the enquiry's reference code (e.g. on the WhatsApp message) */
+  ref?: string;
+  mode?: string;
+  listing?: string;
+  listing_id?: string;
+  /* the private ELV code, added by the server */
+  listing_ref?: string;
+  listings?: {id?: string; name?: string; price_thb?: number | null; ref_code?: string}[];
+  name?: string;
+  contact?: string;
+  area?: string;
+  budget_thb?: number;
+  viewing?: string;
+  day?: string;
+  time?: string;
+  message?: string;
+}
