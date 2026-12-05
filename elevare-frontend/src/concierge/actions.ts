@@ -176,7 +176,7 @@ const copyFor = (id: string) =>
   LISTINGS.find(x => homeIdOf(x) === homeIdFrom(id));
 const explain = (result: Fresh) => {
   if (result === 'gone') alert('This home is no longer available. It may have been rented or sold.');
-  if (result === 'offline') explain(result);
+  if (result === 'offline') alert('We couldn’t load this home just now. Please try again in a moment.');
 };
 
 export async function fetchAndOpenListing(id: string): Promise<Fresh> {

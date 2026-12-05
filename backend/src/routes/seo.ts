@@ -202,17 +202,22 @@ function headHtml(p: Page) {
   ].join('\n    ');
 }
 
-/* the business details in index.html's JSON-LD (email, phone, areas served) come from Website settings */
+/* JSON for inside a <script>: "<" escaped so a value can never close the tag */
+const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+
+/* the business details in index.html's JSON-LD (email, phone, areas served) come from Website settings.
+   Replacements are functions so "$&", "$'" etc. in a value are inserted as written. */
 function withBusinessDetails(html: string, s: Settings) {
   const served = [
     ...[...new Set(s.areas.map(a => a.province))].map(p => ({'@type': 'AdministrativeArea', name: `${p}, Thailand`})),
     ...s.areas.filter(a => a.k !== a.province).map(a => ({'@type': 'Place', name: a.k}))
   ];
   return html
-    .replace(/"areaServed": \[[\s\S]*?\]/, `"areaServed": ${JSON.stringify(served)}`)
+    .replace(/"areaServed": \[[\s\S]*?\]/, () => `"areaServed": ${scriptJson(served)}`)
     .replace(
       /"email": "[^"]*"/,
-      `"email": ${JSON.stringify(s.contact.email)}${s.contact.whatsapp ? `, "telephone": ${JSON.stringify('+' + s.contact.whatsapp)}` : ''}`
+      () =>
+        `"email": ${scriptJson(s.contact.email)}${s.contact.whatsapp ? `, "telephone": ${scriptJson('+' + s.contact.whatsapp)}` : ''}`
     );
 }
 

@@ -126,8 +126,10 @@ export function placeIn(areas: Area[], name: string) {
 
 /* ---------- checks for the dashboard's changes: the cleaned value, or the problems ---------- */
 type Checked<T> = {value: T; errors: string[]};
+/* plain text only: < and > are dropped so a setting can never become markup on the website */
 const text = (v: unknown, max: number) =>
   String(v ?? '')
+    .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
@@ -213,7 +215,9 @@ export function checkContact(input: unknown): Checked<Contact> {
   if (whatsapp.length < 8 || whatsapp.length > 15)
     errors.push('WhatsApp: the full international number, 8–15 digits (e.g. 66812345678).');
   const email = text(c.email, 120);
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Email: not a valid address.');
+  /* checked as typed, before text() drops < and > */
+  const typed = String(c.email ?? '').trim();
+  if (typed && !/^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]+$/.test(typed)) errors.push('Email: not a valid address.');
   const location = text(c.location, 60);
   if (!location) errors.push('Location: e.g. “Phuket, Thailand”.');
   return {value: {whatsapp, email, replyWindow: text(c.replyWindow, 80), location}, errors};

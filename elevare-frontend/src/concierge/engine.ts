@@ -709,13 +709,13 @@ export function line(step: string) {
       );
     case 'area':
       return v
-        ? `“${esc(v[1])}”, got it. That points to <em>${recArea()}</em>, but here’s the full map.`
+        ? `“${esc(v[1])}”, got it. That points to <em>${esc(recArea())}</em>, but here’s the full map.`
         : S.who && !rent
-          ? `For ${whoLabel().toLowerCase()} buyers, <em>${recArea()}</em> is a strong start.`
+          ? `For ${whoLabel().toLowerCase()} buyers, <em>${esc(recArea())}</em> is a strong start.`
           : 'Where would you like to be?';
     case 'property':
       return a
-        ? `<em>${a.k}</em>: ${a.d.toLowerCase()}. ${p ? `For ${p.l.toLowerCase()} renters I’d suggest a ${TYPES[p.def.type].toLowerCase()}, already selected.` : 'What kind of property?'}`
+        ? `<em>${esc(a.k)}</em>: ${esc(a.d.toLowerCase())}. ${p ? `For ${p.l.toLowerCase()} renters I’d suggest a ${TYPES[p.def.type].toLowerCase()}, already selected.` : 'What kind of property?'}`
         : 'I’ll recommend the area. What kind of property?';
     case 'timing':
       return rent
@@ -734,7 +734,7 @@ export function line(step: string) {
         top = ranked()[0]?.p,
         below = top && calc(top).diff > 0;
       if (!fitN) return `${hi()}nothing ticks every box yet, so here are the closest. ${esc(insight())}`;
-      return `${hi()}${fitN === 1 ? 'one home fits' : fitN + ' homes fit'} your brief. Here’s the strongest${below ? `, priced ${money(calc(top).diff)} below the ${top.area} average` : ''}. Save the ones you like and we’ll show you them in one trip.`;
+      return `${hi()}${fitN === 1 ? 'one home fits' : fitN + ' homes fit'} your brief. Here’s the strongest${below ? `, priced ${money(calc(top).diff)} below the ${esc(top.area)} average` : ''}. Save the ones you like and we’ll show you them in one trip.`;
     }
     case 'book':
       return 'Want to see it before you commit? Pick how, and I’ll write the message for you.';
