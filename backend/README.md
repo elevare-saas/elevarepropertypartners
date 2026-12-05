@@ -18,6 +18,7 @@ sign-in and roles for the admin dashboard (`/admin-login`, `/admin-dashboard` in
 | `listings` | the properties: `id` (listing id), `seq` (display order), the website's listing fields, `line` (short card text), `description` (full text for the property page), `photos` (gallery, cover first; `photo` mirrors the cover), `draft` + `published` (the status: live = published, draft = draft, hidden = neither), `ai` (notes an AI draft was written from + fields to check), `updated_by`… |
 | `leads` | website enquiries and viewing requests: `status` new / contacted / closed, the form fields in `data` (jsonb) |
 | `app_meta` | small flags, e.g. that the sample listings were loaded once |
+| `rate_limits` | fixed-window counters for sign-in, password-change, lead and AI-draft limits, shared by every instance (`src/lib/rateLimit.ts`; expired rows are cleared now and then) |
 
 Row Level Security is on for every table with no policies, so Supabase's public API keys can't read or change anything;
 the backend connects as the table owner. The schema is in `src/db/pg.ts` (`SCHEMA`).
@@ -43,7 +44,7 @@ src/
     roles.ts           roles, permissions, public user shape
     sessions.ts        signed cookie sessions (random token, stored hashed in the database)
     passwords.ts       bcrypt hashing + password rules
-    rateLimit.ts       login and lead-submission limits
+    rateLimit.ts       sign-in, password-change, lead and AI-draft limits (Postgres-backed)
     logger.ts          levelled logger (LOG_LEVEL)
     mailer.ts          SMTP email (nodemailer)
     aiWriter.ts        asks Claude for a listing (title, texts, rooms, features) from photos + notes
@@ -86,14 +87,16 @@ website/CORS, sessions & cookies, email, limits, and first Super Admin. Values a
 wrong, the server lists every problem and exits.
 
 On start the server connects to the database and brings the tables up to date (on Vercel, run `npm run db:migrate`
-instead), and on an empty database loads the 19 sample listings and creates the first Super Admin. If `ADMIN_PASSWORD` is empty, a random password is printed **once**.
+instead). On an empty database it loads the 19 sample listings, only in development (in production and on Vercel only with
+`SEED_DEMO_LISTINGS=1`). While there are no admins at all, it creates the first Super Admin from `ADMIN_EMAIL` /
+`ADMIN_PASSWORD` (10+ characters); with no `ADMIN_PASSWORD` it creates nothing and logs how to run
+`npm run create-admin`. No password is ever generated or written to the log.
 
 For local development, run `npm run dev` here and `npm run dev` in `../elevare-frontend`. Vite proxies `/api` and `/uploads`
 to port 4000. Then open http://localhost:3000/admin-dashboard.
 
-**Adding admins by hand** (Supabase table editor or SQL): store `email` (lower-case), `password` and `role`. A
-plain-text password works once and is replaced by a bcrypt hash at that first sign-in; prefer `npm run create-admin` or
-Employees management so no plain password is ever stored. An account with `active = false` or a role other than `super_admin` /
+**Adding admins by hand** (Supabase table editor or SQL): store `email` (lower-case) and a bcrypt hash in `password`.
+Anything other than a bcrypt hash never signs in: use `npm run create-admin` or Employees management instead. An account with `active = false` or a role other than `super_admin` /
 `marketing_manager` / `viewer` cannot sign in.
 
 ## Roles and page access
@@ -127,9 +130,9 @@ the dashboard sidebar. It then appears in Roles & access, granted to no role unt
 | `GET /api/settings` | public | areas, market estimates, contact details |
 | `GET /api/admin/settings` · `PUT /api/admin/settings/{areas,market,contact}` | Website settings page | `{value}`; areas: renames move properties, in-use areas can't be removed (409) |
 | `PATCH /api/admin/listings/:id/status` · `POST /api/admin/listings/status` | Properties page | `{status}` for one, `{ids, status}` for several; going live clears the AI's "please check" list |
-| `GET /api/admin/ai-drafts/status` · `POST /api/admin/ai-drafts` | Properties page | `{notes, photos, refCode?, mode?, type?, area?, price?}` (left out = read from the notes) → a draft listing (given code, or the next ELV code; 409 if taken); 503 without `ANTHROPIC_API_KEY` |
-| `POST /api/admin/listings/delete` `{ids}` or `{all: true}` | Properties page | bulk delete → `{deleted}` |
-| `POST /api/admin/listings/photo` (multipart `photo`) | Properties page | one JPG/PNG/WebP ≤ 8 MB per request (the dashboard sends several one by one) → its URL |
+| `GET /api/admin/ai-drafts/status` · `POST /api/admin/ai-drafts` | Properties page | `{notes, photos, refCode?, mode?, type?, area?, price?}` (left out = read from the notes) → a draft listing (given code, or the next ELV code; 409 if taken); 503 without `ANTHROPIC_API_KEY`; 429 past `AI_DRAFTS_PER_HOUR` per person. `status` also gives `maxUploadMb` |
+| `POST /api/admin/listings/delete` `{ids}` or `{all: true}` | Properties page (`all`: Super Admin) | bulk delete → `{deleted}` |
+| `POST /api/admin/listings/photo` (multipart `photo`) | Properties page | one JPG/PNG/WebP ≤ `UPLOAD_MAX_MB` (8; 4 on Vercel, which caps request bodies at ~4.5 MB) per request, checked by its first bytes (the dashboard sends several one by one) → its URL |
 | `POST /api/leads` | public (rate-limited) | each lead → `leads`, an email to `LEADS_NOTIFY_EMAIL`, and `LEAD_WEBHOOK_URL` |
 | `GET /sitemap.xml` | public | home and every published property, with hreflang |
 | `GET /api/admin/leads?status=&limit=&before=` · `PATCH /api/admin/leads/:id` `{status}` | Super Admin (until a Leads page exists) | status: new / contacted / closed |

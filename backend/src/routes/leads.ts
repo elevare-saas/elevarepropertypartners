@@ -3,6 +3,7 @@
    GET  /api/admin/leads      staff with the "leads" page (Super Admins until a Leads page exists): newest first, ?status=new|contacted|closed &limit= &before=<ISO date>
    PATCH /api/admin/leads/:id same: {status} */
 import {Router} from 'express';
+import {waitUntil} from '@vercel/functions';
 import {env} from '../config/env.js';
 import {isUuid, one, query} from '../db/pg.js';
 import {requirePage} from '../middleware/auth.js';
@@ -106,11 +107,10 @@ async function addReferenceCodes(doc: Record<string, unknown>) {
 
 export const publicLeads = Router();
 publicLeads.post('/', async (req, res) => {
-  const ip = req.ip ?? 'unknown';
-  if (leadLimiter.blocked(ip)) return res.status(429).json({error: 'Too many requests. Please try again later.'});
   const b = req.body;
   if (!b || typeof b !== 'object' || b.event !== 'elevare_lead') return res.status(400).json({error: 'Not a lead.'});
-  leadLimiter.hit(ip);
+  if (!(await leadLimiter.take(req.ip ?? 'unknown')))
+    return res.status(429).json({error: 'Too many requests. Please try again later.'});
 
   const doc: Record<string, unknown> = {};
   for (const f of FIELDS)
@@ -130,33 +130,38 @@ publicLeads.post('/', async (req, res) => {
       `${doc.listing_ref ? ' ' + doc.listing_ref : ''})`
   );
 
+  /* the email and webhook go out after the visitor's answer. waitUntil keeps a serverless function (Vercel) running
+     until they finish instead of freezing it; elsewhere it does nothing and they simply run on */
+  const later = (work: Promise<unknown>) => waitUntil(work.catch(e => log.error(`Lead follow-up failed: ${e}`)));
   if (env.mail.leadsNotify.length) {
     const s = (k: string) => (doc[k] == null || doc[k] === '' ? '—' : String(doc[k]));
-    void sendMail({
-      to: env.mail.leadsNotify,
-      subject: `New ${doc.mode === 'buy' ? 'purchase' : 'rental'} lead ${s('ref')}: ${s('listing')}`,
-      text: [
-        `Name: ${s('name')}`,
-        `Contact: ${s('contact')}`,
-        `Via: ${s('channel')}`,
-        `Home: ${s('listing')} (${s('listing_id')})`,
-        `Reference code: ${s('listing_ref')}`,
-        /* a home without a price yet: the visitor is asking for it */
-        ...(doc.listing_id && (doc.price_thb === null || doc.price_thb === undefined)
-          ? ['Price: upon request (send them the price)']
-          : []),
-        `Area: ${s('area')}`,
-        `Budget (THB): ${s('budget_thb')}`,
-        `Viewing: ${s('viewing')} ${s('day')} ${s('time')}`,
-        '',
-        s('message'),
-        '',
-        `Open the dashboard: ${env.frontendUrl}/admin-dashboard`
-      ].join('\n')
-    });
+    later(
+      sendMail({
+        to: env.mail.leadsNotify,
+        subject: `New ${doc.mode === 'buy' ? 'purchase' : 'rental'} lead ${s('ref')}: ${s('listing')}`,
+        text: [
+          `Name: ${s('name')}`,
+          `Contact: ${s('contact')}`,
+          `Via: ${s('channel')}`,
+          `Home: ${s('listing')} (${s('listing_id')})`,
+          `Reference code: ${s('listing_ref')}`,
+          /* a home without a price yet: the visitor is asking for it */
+          ...(doc.listing_id && (doc.price_thb === null || doc.price_thb === undefined)
+            ? ['Price: upon request (send them the price)']
+            : []),
+          `Area: ${s('area')}`,
+          `Budget (THB): ${s('budget_thb')}`,
+          `Viewing: ${s('viewing')} ${s('day')} ${s('time')}`,
+          '',
+          s('message'),
+          '',
+          `Open the dashboard: ${env.frontendUrl}/admin-dashboard`
+        ].join('\n')
+      })
+    );
   }
   /* the webhook gets the lead itself, not the visitor's browser string */
-  void sendLeadWebhook({id: insertedId, status: 'new', ...doc});
+  later(sendLeadWebhook({id: insertedId, status: 'new', ...doc}));
   res.status(202).json({ok: true, id: insertedId});
 });
 

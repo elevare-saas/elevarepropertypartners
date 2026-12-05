@@ -36,12 +36,23 @@ export async function savePhoto(data: Buffer, ext: string, contentType: string):
   return '/uploads/' + name;
 }
 
-const MEDIA_TYPE: Record<string, 'image/jpeg' | 'image/png' | 'image/webp'> = {
+type MediaType = 'image/jpeg' | 'image/png' | 'image/webp';
+export const MEDIA_TYPE: Record<string, MediaType> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.webp': 'image/webp'
 };
+export const EXT_OF: Record<MediaType, string> = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'};
+
+/* what the file really is, from its first bytes (the browser's type and the file name can be anything) */
+export function sniffImage(data: Buffer): MediaType | undefined {
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (data.length >= 12 && data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP')
+    return 'image/webp';
+  return undefined;
+}
 /* the bytes of a photo this app stored (for the AI to look at), or null if it can't be read */
 export async function readPhoto(url: string) {
   const mediaType = isStoredPhoto(url) ? MEDIA_TYPE[extname(url).toLowerCase()] : undefined;

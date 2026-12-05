@@ -13,7 +13,15 @@ import {
   type ListingRow
 } from '../db/pg.js';
 import {requirePage} from '../middleware/auth.js';
-import {canStorePhotos, deletePhoto, isValidPhoto, savePhoto} from '../lib/photoStore.js';
+import {
+  canStorePhotos,
+  deletePhoto,
+  EXT_OF,
+  isValidPhoto,
+  MEDIA_TYPE,
+  savePhoto,
+  sniffImage
+} from '../lib/photoStore.js';
 import {getAreas, TYPES as SETTINGS_TYPES} from '../lib/settings.js';
 
 /* areas live in the database (Website settings → lib/settings.ts). Amenities and types stay here: they must match the
@@ -444,12 +452,15 @@ adminListings.delete('/:id', requirePage('properties'), async (req, res) => {
   res.json({ok: true});
 });
 
-/* {ids: [...]} deletes those; {all: true} deletes every listing → {deleted} */
+/* {ids: [...]} deletes those; {all: true} deletes every listing (Super Admins only) → {deleted} */
 adminListings.post('/delete', requirePage('properties'), async (req, res) => {
   const {ids, all} = req.body ?? {};
   let deleted;
-  if (all === true) deleted = await query<Pick<Row, 'photos'>>('delete from listings returning photos');
-  else if (Array.isArray(ids) && ids.length && ids.length <= 1000 && ids.every(i => typeof i === 'string'))
+  if (all === true) {
+    if (!req.user!.superAdmin)
+      return res.status(403).json({error: 'Only a Super Admin can delete every property at once.'});
+    deleted = await query<Pick<Row, 'photos'>>('delete from listings returning photos');
+  } else if (Array.isArray(ids) && ids.length && ids.length <= 1000 && ids.every(i => typeof i === 'string'))
     deleted = await query<Pick<Row, 'photos'>>('delete from listings where id = any($1) returning photos', [ids]);
   else return res.status(400).json({error: 'Choose the properties to delete.'});
   await removePhotos(deleted.rows.flatMap(r => r.photos));
@@ -474,9 +485,12 @@ adminListings.post('/photo', requirePage('properties'), (req, res, next) => {
       });
     const f = req.file;
     if (!f) return res.status(400).json({error: 'Choose a JPG, PNG or WebP photo.'});
-    savePhoto(f.buffer, extname(f.originalname).toLowerCase(), f.mimetype).then(
-      url => res.status(201).json({url}),
-      next
-    );
+    /* the bytes must really be a JPG, PNG or WebP image: nothing else gets stored and served from our address. A photo
+       whose name says another of the three (e.g. a resized JPG still called .png) is stored as what it really is */
+    const type = sniffImage(f.buffer);
+    if (!type) return res.status(400).json({error: 'This file is not a valid JPG, PNG or WebP photo.'});
+    const named = extname(f.originalname).toLowerCase();
+    const ext = MEDIA_TYPE[named] === type ? named : EXT_OF[type];
+    savePhoto(f.buffer, ext, type).then(url => res.status(201).json({url}), next);
   });
 });
