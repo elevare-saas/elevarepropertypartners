@@ -70,9 +70,13 @@ async function setRoles(adminId: string, roleIds: string[]) {
   }
 }
 
-/* a non-Super-Admin may not change a Super Admin's account in any way */
+/* a non-Super-Admin may not change a Super Admin's account in any way, nor the account of anyone who can open a
+   page they can't (a new password would let them sign in as that person and use it) */
 const guardTarget = (me: User, target: User) => {
-  if (target.superAdmin && !me.superAdmin) throw new Refused(403, 'Only a Super Admin can change a Super Admin.');
+  if (me.superAdmin || target.id === me.id) return;
+  if (target.superAdmin) throw new Refused(403, 'Only a Super Admin can change a Super Admin.');
+  const beyond = target.pages.find(p => !canAccess(me, p));
+  if (beyond) throw new Refused(403, 'Only a Super Admin can change an employee who has pages you don’t have.');
 };
 
 const send = (res: import('express').Response, e: unknown) => {
