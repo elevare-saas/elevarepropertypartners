@@ -52,6 +52,11 @@ if (adminPath) {
       show(<HomePage />, true);
       if (result === 'offline') alert('We couldn’t load this home just now. Please try again in a moment.');
     });
+  } else if (path === '/privacy') {
+    /* the listings tell the photo credits which bundled photos are in use */
+    Promise.all([import('./pages/privacy/PrivacyPage'), loadListings()]).then(([{default: PrivacyPage}]) =>
+      show(<PrivacyPage />)
+    );
   } else {
     Promise.all([import('./pages/not-found/NotFoundPage'), loadSettings()]).then(([{default: NotFoundPage}]) =>
       show(<NotFoundPage />)

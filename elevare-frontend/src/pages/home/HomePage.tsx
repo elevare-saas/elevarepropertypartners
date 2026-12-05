@@ -12,7 +12,7 @@ import Landing from './components/landing/Landing';
 import {wrap} from './components/landing/parts';
 import {Cta} from './components/ui';
 import {cx} from '@/lib/format';
-import {ScrollTopButton} from '@/components/site/SiteChrome';
+import {ConsentBanner, ScrollTopButton} from '@/components/site/SiteChrome';
 
 /* Rent / Buy start the journey (HomePage turns /?start= into chooseMode) */
 const NAV = [
@@ -300,22 +300,26 @@ export default function HomePage() {
           <Landing />
         </main>
         <ScrollTopButton />
+        <ConsentBanner />
       </>
     );
 
   return (
-    <div className={cx('max-w-[760px] mx-auto relative z-[1]', hasLive && 'from1000:max-w-[1120px]')}>
-      <Header />
-      <div className={cx('grid gap-[28px] items-start', hasLive && 'from1000:grid-cols-[minmax(0,1fr)_300px]')}>
-        <div className="min-w-0">
-          <Progress k={key} />
-          <Brief key={key} k={key} />
-          <main aria-live="polite">
-            <Stage key={key} />
-          </main>
+    <>
+      <div className={cx('max-w-[760px] mx-auto relative z-[1]', hasLive && 'from1000:max-w-[1120px]')}>
+        <Header />
+        <div className={cx('grid gap-[28px] items-start', hasLive && 'from1000:grid-cols-[minmax(0,1fr)_300px]')}>
+          <div className="min-w-0">
+            <Progress k={key} />
+            <Brief key={key} k={key} />
+            <main aria-live="polite">
+              <Stage key={key} />
+            </main>
+          </div>
+          <LivePanel />
         </div>
-        <LivePanel />
       </div>
-    </div>
+      <ConsentBanner />
+    </>
   );
 }

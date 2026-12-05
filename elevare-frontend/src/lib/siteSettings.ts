@@ -52,17 +52,23 @@ function updateBusinessData() {
   }
 }
 
+const fetchSettings = (timeout: number) =>
+  fetch(apiUrl('/api/settings'), {signal: AbortSignal.timeout(timeout)}).then(r =>
+    r.ok ? (r.json() as Promise<SiteSettings>) : Promise.reject(new Error('HTTP ' + r.status))
+  );
+
 let loading: Promise<boolean> | null = null;
-/* resolves true when loaded; on failure the site still opens (with no areas or contact details) and says nothing */
+/* resolves true when loaded. Tries twice; on failure the site still opens with the built-in contact details
+   (CONFIG in concierge/data.ts) and no areas or market estimates */
 export function loadSettings() {
-  loading ??= fetch(apiUrl('/api/settings'), {signal: AbortSignal.timeout(12000)})
-    .then(r => (r.ok ? (r.json() as Promise<SiteSettings>) : Promise.reject(new Error('HTTP ' + r.status))))
+  loading ??= fetchSettings(12000)
+    .catch(() => new Promise(done => setTimeout(done, 1000)).then(() => fetchSettings(8000)))
     .then(s => {
       applySettings(s);
       return true;
     })
     .catch(e => {
-      console.warn('Could not load /api/settings.', e);
+      console.warn('Website settings unavailable; using built-in contact details.', e);
       loading = null; /* try again next time */
       return false;
     });

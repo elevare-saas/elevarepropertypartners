@@ -9,10 +9,11 @@ import {cx} from '@/lib/format';
 import {canAccess} from '@/lib/roles';
 import AccountPanel from './components/AccountPanel';
 import EmployeesPanel from './components/EmployeesPanel';
+import LeadsPanel from './components/LeadsPanel';
 import PropertiesPanel from './components/PropertiesPanel';
 import SettingsPanel from './components/SettingsPanel';
 
-type Section = 'properties' | 'employees' | 'settings' | 'account';
+type Section = 'properties' | 'leads' | 'employees' | 'settings' | 'account';
 
 const icon = (d: string) => (
   <svg
@@ -33,6 +34,11 @@ const SECTIONS: Record<Section, {label: string; icon: ReactNode; panel: () => Re
     label: 'Properties management',
     icon: icon('M3 10.5 12 3l9 7.5M5 9v11h14V9M9.5 20v-6h5v6'),
     panel: () => <PropertiesPanel />
+  },
+  leads: {
+    label: 'Leads',
+    icon: icon('M4 5h16v11H8l-4 4V5zM8 9.5h8M8 12.5h5'),
+    panel: () => <LeadsPanel />
   },
   employees: {
     label: 'Employees management',
@@ -58,11 +64,13 @@ const SECTIONS: Record<Section, {label: string; icon: ReactNode; panel: () => Re
 export default function AdminDashboardPage() {
   const user = useCurrentUser();
   const {logout} = useAuth();
-  /* only the pages this user's roles grant; Account management is always there */
+  /* only the pages this user's roles grant; Leads is Super Admin only (not a grantable page yet, see
+     backend/src/lib/roles.ts); Account management is always there */
   const sections: Section[] = [
     ...(['properties', 'employees', 'settings'] as const).filter(page => canAccess(user, page)),
     'account'
   ];
+  if (user.superAdmin) sections.splice(sections.indexOf('properties') + 1, 0, 'leads');
   const home = sections[0];
 
   const [param, setParam] = useSearchParam('section');
